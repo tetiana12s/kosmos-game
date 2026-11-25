@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Map demo</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #1e4d8c;
+    }
+
+    .badge {
+      position: fixed;
+      z-index: 2;
+      left: 24px;
+      bottom: 24px;
+      display: grid;
+      place-items: center;
+      width: 76px;
+      height: 76px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 16px;
+      background: #fff;
+      color: #1e4d8c;
+      font: 600 14px/1 system-ui, sans-serif;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+    }
+
+    .map {
+      display: none;
+      position: fixed;
+      z-index: 1;
+      top: 24px;
+      right: 64px;
+      bottom: 148px;
+      left: 64px;
+      background: #fff;
+    }
+
+    .map.is-open {
+      display: block;
+    }
+
+    .planet {
+      position: absolute;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      font: 600 13px/1 system-ui, sans-serif;
+      color: #1a2744;
+      cursor: default;
+    }
+
+    .tip {
+      display: none;
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      width: 220px;
+      margin: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #10284d;
+      color: #f4f7fb;
+      font: 500 12px/1.35 system-ui, sans-serif;
+      text-align: left;
+      z-index: 3;
+    }
+
+    .tip strong {
+      display: block;
+      margin-top: 8px;
+      color: #f2b705;
+    }
+
+    .tip strong:first-child {
+      margin-top: 0;
+    }
+
+    .tip ul {
+      margin: 4px 0 0;
+      padding-left: 16px;
+    }
+
+    .planet:hover .tip {
+      display: block;
+    }
+
+    .planet > span {
+      display: block;
+      border-radius: 50%;
+    }
+
+    .planet:nth-child(1) { left: 12%; top: 18%; }
+    .planet:nth-child(1) > span { width: 72px; height: 72px; background: #e85d4c; }
+
+    .planet:nth-child(2) { left: 38%; top: 48%; }
+    .planet:nth-child(2) > span { width: 110px; height: 110px; background: #3d8bfd; }
+
+    .planet:nth-child(3) { left: 62%; top: 16%; }
+    .planet:nth-child(3) > span { width: 48px; height: 48px; background: #f2b705; }
+
+    .planet:nth-child(4) { left: 74%; top: 58%; }
+    .planet:nth-child(4) > span { width: 86px; height: 86px; background: #2fbf71; }
+
+    .planet:nth-child(5) { left: 22%; top: 68%; }
+    .planet:nth-child(5) > span { width: 36px; height: 36px; background: #9b59d0; }
+
+    .ship {
+      position: fixed;
+      z-index: 2;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      margin: 0;
+      padding: 14px 18px;
+      border-radius: 16px;
+      background: #10284d;
+      color: #f4f7fb;
+      font: 500 14px/1.4 system-ui, sans-serif;
+    }
+
+    .ship div {
+      display: flex;
+      justify-content: space-between;
+      gap: 28px;
+    }
+
+    .ship dt {
+      color: #b7c6dc;
+    }
+
+    .ship dd {
+      margin: 0;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="map" id="map" hidden>
+    <div class="planet"><span></span>Велор
+      <div class="tip"><strong>Ресурси</strong>Залізна руда, теплові кристали<strong>Загрози</strong><ul><li>Метеоритний рій</li><li>Перегрів двигунів</li><li>Магнітна буря</li></ul></div>
+    </div>
+    <div class="planet"><span></span>Кайрос
+      <div class="tip"><strong>Ресурси</strong>Лід, прісна вода<strong>Загрози</strong><ul><li>Крижані уламки</li><li>Збій навігації</li><li>Розряд батареї</li></ul></div>
+    </div>
+    <div class="planet"><span></span>Міра
+      <div class="tip"><strong>Ресурси</strong>Сонячний пил, золото<strong>Загрози</strong><ul><li>Сонячний спалах</li><li>Засліплення сенсорів</li><li>Радіаційний сплеск</li></ul></div>
+    </div>
+    <div class="planet"><span></span>Орбіс
+      <div class="tip"><strong>Ресурси</strong>Біомаса, насіння<strong>Загрози</strong><ul><li>Спори у фільтрах</li><li>Турбулентність</li><li>Зсув орбіти</li></ul></div>
+    </div>
+    <div class="planet"><span></span>Лунара
+      <div class="tip"><strong>Ресурси</strong>Нігілій, рідкісні гази<strong>Загрози</strong><ul><li>Розріджений газ</li><li>Тіньовий дрейф</li><li>Відмова щитів</li></ul></div>
+    </div>
+  </div>
+  <button class="badge" type="button" id="map-badge">Карта</button>
+  <dl class="ship">
+    <div>
+      <dt>Температура всередині корабля</dt>
+      <dd>18,6 °C</dd>
+    </div>
+    <div>
+      <dt>Вага корабля</dt>
+      <dd>2 470 т</dd>
+    </div>
+    <div>
+      <dt>Нігілій</dt>
+      <dd>73%</dd>
+    </div>
+    <div>
+      <dt>Рівень палива</dt>
+      <dd>41%</dd>
+    </div>
+  </dl>
+  <script>
+    const badge = document.getElementById("map-badge");
+    const map = document.getElementById("map");
+    badge.addEventListener("click", () => {
+      const open = map.classList.toggle("is-open");
+      map.hidden = !open;
+    });
+  </script>
+</body>
+</html>
