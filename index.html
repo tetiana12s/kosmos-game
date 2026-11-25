@@ -37,8 +37,8 @@
       z-index: 1;
       top: 24px;
       right: 64px;
-      bottom: 148px;
-      left: 64px;
+      bottom: 196px;
+      left: 328px;
       background: #fff;
     }
 
@@ -46,7 +46,8 @@
       display: block;
     }
 
-    .planet {
+    .planet,
+    .origin {
       position: absolute;
       margin: 0;
       display: flex;
@@ -55,7 +56,45 @@
       gap: 8px;
       font: 600 13px/1 system-ui, sans-serif;
       color: #1a2744;
+    }
+
+    .planet {
+      cursor: pointer;
+    }
+
+    .map.is-launched .planet {
       cursor: default;
+    }
+
+    .orb {
+      display: block;
+      border-radius: 50%;
+    }
+
+    .origin .orb {
+      width: 20px;
+      height: 20px;
+      background: #10284d;
+      box-shadow: 0 0 0 5px #b7c6dc;
+    }
+
+    .order {
+      position: absolute;
+      top: -4px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #10284d;
+      color: #fff;
+      font: 700 12px/1 system-ui, sans-serif;
+    }
+
+    .order[hidden] {
+      display: none;
     }
 
     .tip {
@@ -64,7 +103,7 @@
       top: calc(100% + 6px);
       left: 50%;
       transform: translateX(-50%);
-      width: 220px;
+      width: 240px;
       margin: 0;
       padding: 10px 12px;
       border-radius: 10px;
@@ -94,32 +133,33 @@
       display: block;
     }
 
-    .planet > span {
-      display: block;
-      border-radius: 50%;
+    .route {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: visible;
     }
 
-    .planet:nth-child(1) { left: 12%; top: 18%; }
-    .planet:nth-child(1) > span { width: 72px; height: 72px; background: #e85d4c; }
+    .route path {
+      fill: none;
+      stroke: #1e4d8c;
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
 
-    .planet:nth-child(2) { left: 38%; top: 48%; }
-    .planet:nth-child(2) > span { width: 110px; height: 110px; background: #3d8bfd; }
+    .route text {
+      fill: #10284d;
+      font: 700 12px system-ui, sans-serif;
+      paint-order: stroke;
+      stroke: #fff;
+      stroke-width: 5px;
+      stroke-linejoin: round;
+    }
 
-    .planet:nth-child(3) { left: 62%; top: 16%; }
-    .planet:nth-child(3) > span { width: 48px; height: 48px; background: #f2b705; }
-
-    .planet:nth-child(4) { left: 74%; top: 58%; }
-    .planet:nth-child(4) > span { width: 86px; height: 86px; background: #2fbf71; }
-
-    .planet:nth-child(5) { left: 22%; top: 68%; }
-    .planet:nth-child(5) > span { width: 36px; height: 36px; background: #9b59d0; }
-
-    .ship {
+    .panel {
       position: fixed;
       z-index: 2;
-      left: 50%;
-      bottom: 24px;
-      transform: translateX(-50%);
       margin: 0;
       padding: 14px 18px;
       border-radius: 16px;
@@ -128,66 +168,505 @@
       font: 500 14px/1.4 system-ui, sans-serif;
     }
 
-    .ship div {
+    .panel div {
       display: flex;
       justify-content: space-between;
       gap: 28px;
     }
 
-    .ship dt {
+    .panel dt {
       color: #b7c6dc;
     }
 
-    .ship dd {
+    .panel dd {
       margin: 0;
       font-weight: 700;
+    }
+
+    .ship {
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+    }
+
+    .cargo {
+      top: 24px;
+      left: 24px;
+      width: 250px;
+      box-sizing: border-box;
+      font-size: 13px;
+    }
+
+    .cargo h2 {
+      margin: 0 0 8px;
+      font-size: 14px;
+    }
+
+    .cargo div {
+      gap: 12px;
+    }
+
+    .is-short {
+      color: #ff8a7a;
+    }
+
+    .launch {
+      position: fixed;
+      z-index: 2;
+      right: 24px;
+      bottom: 24px;
+      padding: 16px 22px;
+      border: 0;
+      border-radius: 16px;
+      background: #f2b705;
+      color: #10284d;
+      font: 700 15px/1 system-ui, sans-serif;
+      cursor: pointer;
+    }
+
+    .launch[hidden] {
+      display: none;
+    }
+
+    .report {
+      position: fixed;
+      z-index: 4;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(520px, calc(100vw - 48px));
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+      box-sizing: border-box;
+      padding: 20px 22px;
+      border-radius: 16px;
+      background: #10284d;
+      color: #f4f7fb;
+      font: 500 14px/1.45 system-ui, sans-serif;
+      box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
+    }
+
+    .report[hidden] {
+      display: none;
+    }
+
+    .report h2 {
+      margin: 0 0 6px;
+      font-size: 20px;
+    }
+
+    .report p {
+      margin: 0 0 12px;
+      color: #b7c6dc;
+    }
+
+    .report ol {
+      margin: 0 0 14px;
+      padding-left: 20px;
+    }
+
+    .report li + li {
+      margin-top: 8px;
+    }
+
+    .report button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 10px;
+      background: #fff;
+      color: #10284d;
+      font: 700 14px/1 system-ui, sans-serif;
+      cursor: pointer;
     }
   </style>
 </head>
 <body>
+  <dl class="panel cargo" id="cargo">
+    <h2>Ресурси</h2>
+  </dl>
   <div class="map" id="map" hidden>
-    <div class="planet"><span></span>Велор
-      <div class="tip"><strong>Ресурси</strong>Залізна руда, теплові кристали<strong>Загрози</strong><ul><li>Метеоритний рій</li><li>Перегрів двигунів</li><li>Магнітна буря</li></ul></div>
-    </div>
-    <div class="planet"><span></span>Кайрос
-      <div class="tip"><strong>Ресурси</strong>Лід, прісна вода<strong>Загрози</strong><ul><li>Крижані уламки</li><li>Збій навігації</li><li>Розряд батареї</li></ul></div>
-    </div>
-    <div class="planet"><span></span>Міра
-      <div class="tip"><strong>Ресурси</strong>Сонячний пил, золото<strong>Загрози</strong><ul><li>Сонячний спалах</li><li>Засліплення сенсорів</li><li>Радіаційний сплеск</li></ul></div>
-    </div>
-    <div class="planet"><span></span>Орбіс
-      <div class="tip"><strong>Ресурси</strong>Біомаса, насіння<strong>Загрози</strong><ul><li>Спори у фільтрах</li><li>Турбулентність</li><li>Зсув орбіти</li></ul></div>
-    </div>
-    <div class="planet"><span></span>Лунара
-      <div class="tip"><strong>Ресурси</strong>Нігілій, рідкісні гази<strong>Загрози</strong><ul><li>Розріджений газ</li><li>Тіньовий дрейф</li><li>Відмова щитів</li></ul></div>
-    </div>
+    <div class="origin" id="origin" style="left: 3%; top: 44%;"><span class="orb"></span>Корабель</div>
+    <svg class="route" id="route" aria-hidden="true">
+      <path id="route-path"></path>
+      <g id="route-labels"></g>
+    </svg>
   </div>
   <button class="badge" type="button" id="map-badge">Карта</button>
-  <dl class="ship">
+  <dl class="panel ship">
     <div>
       <dt>Температура всередині корабля</dt>
-      <dd>18,6 °C</dd>
+      <dd id="ship-temperature"></dd>
     </div>
     <div>
       <dt>Вага корабля</dt>
-      <dd>2 470 т</dd>
+      <dd id="ship-weight"></dd>
     </div>
     <div>
       <dt>Нігілій</dt>
-      <dd>73%</dd>
+      <dd id="ship-nihilium"></dd>
     </div>
     <div>
       <dt>Рівень палива</dt>
-      <dd>41%</dd>
+      <dd id="ship-fuel"></dd>
+    </div>
+    <div>
+      <dt>Потрібне паливо</dt>
+      <dd id="fuel-need">0 од.</dd>
     </div>
   </dl>
+  <button class="launch" type="button" id="launch" hidden>В останню путь</button>
+  <section class="report" id="report" hidden>
+    <h2 id="report-title"></h2>
+    <p id="report-summary"></p>
+    <ol id="report-log"></ol>
+    <button type="button" id="report-reset">Спланувати знову</button>
+  </section>
   <script>
+    const LIMITS = { tempMin: 16, tempMax: 24, weightMax: 30 };
+    const HEATING_FUEL = 6;
+    const KM_PER_PX = 5;
+    const PX_PER_FUEL = 8;
+
+    const SHIP_START = {
+      temperature: 18.6,
+      weight: 28,
+      nihilium: 73,
+      fuel: 150,
+      cargo: { crystals: 0, ice: 1, dust: 0, sealant: 1, nihilium: 2 },
+    };
+
+    const RESOURCES = {
+      crystals: {
+        name: "Теплові кристали",
+        weight: 0.8,
+        effect: "обігрів: до +3 °C, якщо холодно",
+        apply(ship) {
+          if (ship.temperature < 20) ship.temperature = Math.min(20, ship.temperature + 3);
+        },
+      },
+      ice: {
+        name: "Лід",
+        weight: 1.5,
+        effect: "охолодження: до −3 °C, якщо спекотно",
+        apply(ship) {
+          if (ship.temperature > 20) ship.temperature = Math.max(20, ship.temperature - 3);
+        },
+      },
+      dust: {
+        name: "Сонячний пил",
+        weight: 0.5,
+        effect: "паливо +50 од.",
+        apply(ship) {
+          ship.fuel += 50;
+        },
+      },
+      sealant: {
+        name: "Біогерметик",
+        weight: 0.7,
+        effect: "латає тріщини: нігілій +12%",
+        apply(ship) {
+          ship.nihilium = Math.min(100, ship.nihilium + 12);
+        },
+      },
+      nihilium: {
+        name: "Нігілій",
+        weight: 1,
+        effect: "нігілій +20%",
+        apply(ship) {
+          ship.nihilium = Math.min(100, ship.nihilium + 20);
+        },
+      },
+    };
+
+    const THREATS = {
+      acid: {
+        name: "Кислотний дощ",
+        apply(ship) {
+          ship.nihilium -= 8;
+          return "тріщини в обшивці, нігілій −8%";
+        },
+      },
+      meteor: {
+        name: "Метеоритний дощ",
+        apply(ship) {
+          ship.nihilium -= 12;
+          return "пробоїна, витік нігілію −12%";
+        },
+      },
+      glass: {
+        name: "Дощ зі скла",
+        apply(ship) {
+          ship.temperature += 3;
+          return "обшивка розігрілась, +3 °C";
+        },
+      },
+      gravity: {
+        name: `Неймовірне тяжіння (вага не більше ${LIMITS.weightMax} т)`,
+        apply(ship) {
+          if (ship.weight > LIMITS.weightMax) {
+            ship.fuel -= 60;
+            ship.temperature += 2;
+            return "корабель заважкий: паливо −60 од., двигуни перегрілись +2 °C";
+          }
+          ship.fuel -= 10;
+          return "вага в нормі, паливо −10 од.";
+        },
+      },
+      storm: {
+        name: "Ураган зі смертельним газом і шматками заліза",
+        apply(ship) {
+          ship.nihilium -= 10;
+          ship.weight += 1;
+          return "отруйний газ у відсіках, нігілій −10%, налипло залізо +1 т";
+        },
+      },
+      leak: {
+        name: "Витік палива",
+        apply(ship) {
+          ship.fuel -= 35;
+          return "тріщина в баку, паливо −35 од.";
+        },
+      },
+      cold: {
+        name: "Крижана туманність",
+        apply(ship) {
+          ship.temperature -= 4;
+          return "корабель промерз, −4 °C";
+        },
+      },
+    };
+
+    const PLANETS = [
+      { name: "Велор", x: 12, y: 18, size: 72, color: "#e85d4c", resource: "crystals", threats: ["meteor", "gravity", "glass"] },
+      { name: "Кайрос", x: 38, y: 48, size: 110, color: "#3d8bfd", resource: "ice", threats: ["cold", "acid"] },
+      { name: "Міра", x: 62, y: 16, size: 48, color: "#f2b705", resource: "dust", threats: ["glass", "leak", "meteor"] },
+      { name: "Орбіс", x: 74, y: 58, size: 86, color: "#2fbf71", resource: "sealant", threats: ["storm", "acid", "gravity"] },
+      { name: "Лунара", x: 22, y: 68, size: 36, color: "#9b59d0", resource: "nihilium", threats: ["cold", "leak", "storm"] },
+    ];
+
     const badge = document.getElementById("map-badge");
     const map = document.getElementById("map");
-    badge.addEventListener("click", () => {
-      const open = map.classList.toggle("is-open");
-      map.hidden = !open;
+    const origin = document.getElementById("origin");
+    const route = document.getElementById("route");
+    const routePath = document.getElementById("route-path");
+    const routeLabels = document.getElementById("route-labels");
+    const cargo = document.getElementById("cargo");
+    const fuelNeed = document.getElementById("fuel-need");
+    const launchButton = document.getElementById("launch");
+    const report = document.getElementById("report");
+    const routeOrder = [];
+    let launched = false;
+
+    const formatNumber = (value) => value.toLocaleString("uk-UA", { maximumFractionDigits: 1 });
+
+    function copyShip(ship) {
+      return { ...ship, cargo: { ...ship.cargo } };
+    }
+
+    PLANETS.forEach((planet) => {
+      const resource = RESOURCES[planet.resource];
+      const element = document.createElement("div");
+      element.className = "planet";
+      element.style.left = `${planet.x}%`;
+      element.style.top = `${planet.y}%`;
+      element.innerHTML = `
+        <b class="order" hidden></b>
+        <span class="orb" style="width: ${planet.size}px; height: ${planet.size}px; background: ${planet.color};"></span>
+        ${planet.name}
+        <div class="tip">
+          <strong>Ресурс</strong>${resource.name} — ${resource.effect}
+          <strong>Загрози на шляху</strong>
+          <ul>${planet.threats.map((id) => `<li>${THREATS[id].name}</li>`).join("")}</ul>
+        </div>`;
+      element.addEventListener("click", () => togglePlanet(planet));
+      map.insertBefore(element, route);
+      planet.element = element;
     });
+
+    badge.addEventListener("click", () => setMapOpen(!map.classList.contains("is-open")));
+    launchButton.addEventListener("click", launch);
+    document.getElementById("report-reset").addEventListener("click", resetJourney);
+    window.addEventListener("resize", drawRoute);
+
+    function setMapOpen(open) {
+      map.classList.toggle("is-open", open);
+      map.hidden = !open;
+      if (open) drawRoute();
+    }
+
+    function togglePlanet(planet) {
+      if (launched) return;
+      const index = routeOrder.indexOf(planet);
+      if (index === -1) routeOrder.push(planet);
+      else routeOrder.splice(index, 1);
+      drawRoute();
+    }
+
+    function centerOf(element) {
+      const orb = element.querySelector(".orb");
+      const mapBox = map.getBoundingClientRect();
+      const box = orb.getBoundingClientRect();
+      return {
+        x: box.left - mapBox.left + box.width / 2,
+        y: box.top - mapBox.top + box.height / 2,
+      };
+    }
+
+    function routeSegments() {
+      const stops = [origin, ...routeOrder.map((planet) => planet.element)];
+      return routeOrder.map((planet, index) => {
+        const from = centerOf(stops[index]);
+        const to = centerOf(stops[index + 1]);
+        const px = Math.hypot(to.x - from.x, to.y - from.y);
+        return {
+          fromName: index === 0 ? "Корабель" : routeOrder[index - 1].name,
+          planet,
+          from,
+          to,
+          km: Math.round((px * KM_PER_PX) / 10) * 10,
+          fuel: Math.ceil(px / PX_PER_FUEL),
+        };
+      });
+    }
+
+    function drawRoute() {
+      route.setAttribute("width", map.clientWidth);
+      route.setAttribute("height", map.clientHeight);
+      route.setAttribute("viewBox", `0 0 ${map.clientWidth} ${map.clientHeight}`);
+
+      const segments = routeSegments();
+      const start = centerOf(origin);
+      routePath.setAttribute("d", segments.length
+        ? `M ${start.x} ${start.y} ` + segments.map((segment) => `L ${segment.to.x} ${segment.to.y}`).join(" ")
+        : "");
+
+      routeLabels.replaceChildren(...segments.map((segment) => {
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", (segment.from.x + segment.to.x) / 2);
+        label.setAttribute("y", (segment.from.y + segment.to.y) / 2 - 8);
+        label.setAttribute("text-anchor", "middle");
+        label.textContent = `${segment.km} км · ${segment.fuel + HEATING_FUEL} од.`;
+        return label;
+      }));
+
+      PLANETS.forEach((planet) => {
+        const marker = planet.element.querySelector(".order");
+        const position = routeOrder.indexOf(planet);
+        marker.hidden = position === -1;
+        marker.textContent = position === -1 ? "" : String(position + 1);
+      });
+
+      if (!launched) {
+        const need = segments.reduce((sum, segment) => sum + segment.fuel + HEATING_FUEL, 0);
+        fuelNeed.textContent = `${need} од.`;
+        fuelNeed.classList.toggle("is-short", need > SHIP_START.fuel);
+      }
+      launchButton.hidden = launched || routeOrder.length === 0;
+    }
+
+    function renderShip(ship) {
+      const temperature = document.getElementById("ship-temperature");
+      temperature.textContent = `${formatNumber(ship.temperature)} °C`;
+      temperature.classList.toggle("is-short", ship.temperature < LIMITS.tempMin || ship.temperature > LIMITS.tempMax);
+
+      const weight = document.getElementById("ship-weight");
+      weight.textContent = `${formatNumber(ship.weight)} т`;
+      weight.classList.toggle("is-short", ship.weight > LIMITS.weightMax);
+
+      const nihilium = document.getElementById("ship-nihilium");
+      nihilium.textContent = `${Math.round(ship.nihilium)}%`;
+      nihilium.classList.toggle("is-short", ship.nihilium <= 20);
+
+      document.getElementById("ship-fuel").textContent = `${Math.round(ship.fuel)} од.`;
+    }
+
+    function renderCargo(ship) {
+      cargo.replaceChildren(cargo.querySelector("h2"), ...Object.entries(RESOURCES).map(([id, resource]) => {
+        const row = document.createElement("div");
+        row.innerHTML = `<dt>${resource.name}</dt><dd>${ship.cargo[id]}</dd>`;
+        return row;
+      }));
+    }
+
+    function shipFailure(ship, place) {
+      if (ship.temperature < LIMITS.tempMin || ship.temperature > LIMITS.tempMax) {
+        return `Температура ${formatNumber(ship.temperature)} °C вийшла за межі норми (${LIMITS.tempMin}–${LIMITS.tempMax} °C) на шляху до ${place}.`;
+      }
+      if (ship.nihilium <= 0) return `Нігілій скінчився на шляху до ${place}. Екіпажу нічим дихати.`;
+      if (ship.fuel < 0) return `Паливо закінчилося на шляху до ${place}.`;
+      return "";
+    }
+
+    function launch() {
+      if (routeOrder.length === 0) return;
+      setMapOpen(true);
+      const ship = copyShip(SHIP_START);
+      const log = [];
+      let failure = "";
+
+      for (const segment of routeSegments()) {
+        const cost = segment.fuel + HEATING_FUEL;
+        const path = `${segment.fromName} → ${segment.planet.name}, ${segment.km} км`;
+        if (ship.fuel < cost) {
+          log.push(`${path}: потрібно ${cost} од. палива, а лишилось ${Math.round(ship.fuel)} од.`);
+          failure = `Паливо закінчилося на шляху до ${segment.planet.name}.`;
+          ship.fuel = 0;
+          break;
+        }
+        ship.fuel -= cost;
+
+        const threats = segment.planet.threats;
+        const threat = THREATS[threats[Math.floor(Math.random() * threats.length)]];
+        const outcome = threat.apply(ship);
+        let line = `${path}, паливо −${cost} од. ${threat.name}: ${outcome}${outcome.endsWith(".") ? "" : "."}`;
+
+        failure = shipFailure(ship, segment.planet.name);
+        ship.nihilium = Math.max(0, ship.nihilium);
+        ship.fuel = Math.max(0, ship.fuel);
+        if (failure) {
+          log.push(line);
+          break;
+        }
+
+        const resource = RESOURCES[segment.planet.resource];
+        ship.cargo[segment.planet.resource] += 1;
+        ship.weight += resource.weight;
+        resource.apply(ship);
+        line += ` На планеті зібрано: ${resource.name} (${resource.effect}).`;
+        log.push(line);
+      }
+
+      launched = true;
+      map.classList.add("is-launched");
+      renderShip(ship);
+      renderCargo(ship);
+      drawRoute();
+
+      const last = routeOrder[routeOrder.length - 1].name;
+      document.getElementById("report-title").textContent = failure ? "Маршрут провалено" : "Маршрут успішний";
+      document.getElementById("report-summary").textContent = failure
+        || `Корабель дістався до ${last}. Температура ${formatNumber(ship.temperature)} °C, вага ${formatNumber(ship.weight)} т, нігілій ${Math.round(ship.nihilium)}%, паливо ${Math.round(ship.fuel)} од.`;
+      document.getElementById("report-log").replaceChildren(...log.map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text;
+        return item;
+      }));
+      report.hidden = false;
+    }
+
+    function resetJourney() {
+      launched = false;
+      routeOrder.length = 0;
+      map.classList.remove("is-launched");
+      report.hidden = true;
+      renderShip(SHIP_START);
+      renderCargo(SHIP_START);
+      drawRoute();
+    }
+
+    renderShip(SHIP_START);
+    renderCargo(SHIP_START);
+    drawRoute();
   </script>
 </body>
 </html>
