@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Політ — демо</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --void: #05080f;
+      --panel-fill: rgba(8, 22, 38, 0.78);
+      --panel-fill-strong: rgba(6, 16, 28, 0.94);
+      --cyan: #38bdf8;
+      --cyan-bright: #7dd3fc;
+      --cyan-dim: rgba(56, 189, 248, 0.45);
+      --amber: #f5b53d;
+      --danger: #ff5a5f;
+      --ok: #4ade80;
+      --text: #e8f4fc;
+      --muted: #8fb4c9;
+      --font-ui: "Exo 2", "Segoe UI", sans-serif;
+      --font-hud: Rajdhani, "Exo 2", sans-serif;
+      --chamfer: polygon(14px 0%, calc(100% - 14px) 0%, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0% calc(100% - 14px), 0% 14px);
+      --chamfer-sm: polygon(10px 0%, calc(100% - 10px) 0%, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0% calc(100% - 10px), 0% 10px);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--text); font-family: var(--font-ui); }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+    .panel {
+      position: fixed;
+      background: var(--panel-fill);
+      clip-path: var(--chamfer);
+      border: 1px solid var(--cyan-dim);
+      backdrop-filter: blur(6px);
+      padding: 14px 16px;
+      z-index: 5;
+    }
+    .panel h2 {
+      margin: 0 0 10px;
+      font: 600 13px/1 var(--font-hud);
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--cyan-bright);
+    }
+
+    /* --- Покажчики корабля --- */
+    #hud { left: 16px; top: 16px; width: 260px; }
+    .gauge { margin-bottom: 11px; }
+    .gauge-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; color: var(--muted); }
+    .gauge-head b { font: 700 18px/1 var(--font-hud); color: var(--text); font-variant-numeric: tabular-nums; }
+    .bar { position: relative; height: 7px; margin-top: 5px; background: rgba(255,255,255,0.07); }
+    .bar i { position: absolute; left: 0; top: 0; bottom: 0; width: var(--v, 50%); background: var(--cyan); transition: background .2s; }
+    .bar .band { position: absolute; top: -2px; bottom: -2px; border-left: 1px solid var(--ok); border-right: 1px solid var(--ok); background: rgba(74,222,128,0.12); }
+    .bar .mark { position: absolute; top: -3px; bottom: -3px; width: 3px; margin-left: -1px; background: #fff; box-shadow: 0 0 6px #fff; }
+    .gauge.warn b { color: var(--amber); } .gauge.warn .bar i { background: var(--amber); }
+    .gauge.crit b { color: var(--danger); } .gauge.crit .bar i { background: var(--danger); }
+    .gauge.crit { animation: blink .5s steps(2) infinite; }
+    @keyframes blink { 50% { opacity: .45; } }
+    .gauge small { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); min-height: 13px; }
+    .gauge.crit small, .gauge.warn small { color: inherit; }
+    .gauge.crit small { color: var(--danger); }
+    .gauge.warn small { color: var(--amber); }
+
+    .systems { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+    .chip { padding: 6px 8px; font: 600 13px/1.15 var(--font-hud); letter-spacing: .04em; background: rgba(255,255,255,0.05); clip-path: var(--chamfer-sm); }
+    .chip span { display: block; font: 500 10px/1.2 var(--font-ui); color: var(--muted); letter-spacing: 0; }
+    .chip.on { background: rgba(56,189,248,0.18); color: var(--cyan-bright); }
+    .chip.bad { background: rgba(255,90,95,0.2); color: var(--danger); }
+
+    /* --- Маршрут --- */
+    #leg { left: 50%; top: 16px; transform: translateX(-50%); width: min(520px, calc(100vw - 600px)); min-width: 300px; text-align: center; }
+    #leg .row { display: flex; justify-content: space-between; font: 600 14px/1 var(--font-hud); letter-spacing: .06em; color: var(--muted); }
+    #leg .row b { color: var(--text); }
+    #leg .bar { height: 9px; margin: 9px 0 8px; }
+    #fuel-forecast.short { color: var(--danger); }
+
+    /* --- Керування --- */
+    #keys { right: 16px; top: 16px; width: 230px; font-size: 13px; color: var(--muted); }
+    #keys div { display: flex; justify-content: space-between; gap: 8px; margin: 5px 0; }
+    kbd { font: 600 12px/1 var(--font-hud); color: var(--text); padding: 3px 6px; border: 1px solid var(--cyan-dim); background: rgba(56,189,248,0.08); white-space: nowrap; }
+
+    /* --- Попередження --- */
+    #alert {
+      position: fixed; left: 50%; top: 118px; transform: translateX(-50%);
+      z-index: 6; padding: 10px 22px; clip-path: var(--chamfer-sm);
+      font: 700 20px/1.1 var(--font-hud); letter-spacing: .08em; text-transform: uppercase; text-align: center;
+      background: rgba(245,181,61,0.16); color: var(--amber); border: 1px solid var(--amber);
+      opacity: 0; transition: opacity .25s; pointer-events: none;
+    }
+    #alert.show { opacity: 1; }
+    #alert.danger { background: rgba(255,90,95,0.18); color: var(--danger); border-color: var(--danger); }
+    #alert small { display: block; font: 500 13px/1.3 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text); margin-top: 3px; }
+
+    #repair {
+      position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 6;
+      width: 260px; text-align: center; font: 600 13px/1 var(--font-hud); letter-spacing: .1em; color: var(--cyan-bright);
+    }
+    #repair .bar { height: 8px; margin-top: 6px; }
+
+    #log { left: 16px; bottom: 16px; width: 260px; max-height: 30vh; overflow: hidden; font-size: 12px; color: var(--muted); }
+    #log p { margin: 4px 0; }
+    #log p.bad { color: #ffb0b2; } #log p.good { color: #b6f5cb; }
+
+    /* --- Екрани старту/фіналу --- */
+    .screen {
+      position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+      background: radial-gradient(circle at 50% 40%, rgba(8,22,38,0.75), rgba(3,6,12,0.92));
+    }
+    .screen[hidden] { display: none; }
+    .card { width: min(620px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; padding: 26px 28px; background: var(--panel-fill-strong); clip-path: var(--chamfer); border: 1px solid var(--cyan-dim); }
+    .card h1 { margin: 0 0 6px; font: 700 34px/1 var(--font-hud); letter-spacing: .06em; text-transform: uppercase; }
+    .card p { color: var(--muted); line-height: 1.5; margin: 8px 0; }
+    .card h3 { margin: 18px 0 8px; font: 600 13px/1 var(--font-hud); letter-spacing: .18em; text-transform: uppercase; color: var(--cyan-bright); }
+    .options { display: flex; flex-wrap: wrap; gap: 8px; }
+    .opt {
+      flex: 1 1 150px; text-align: left; cursor: pointer; padding: 10px 12px; color: var(--text);
+      font: 600 15px/1.2 var(--font-hud); background: rgba(255,255,255,0.05); border: 1px solid transparent; clip-path: var(--chamfer-sm);
+    }
+    .opt span { display: block; font: 400 12px/1.35 var(--font-ui); color: var(--muted); margin-top: 3px; }
+    .opt:hover { background: rgba(56,189,248,0.1); }
+    .opt.sel { background: rgba(56,189,248,0.2); border-color: var(--cyan); }
+    .go {
+      display: block; width: 100%; margin-top: 20px; padding: 14px; cursor: pointer; border: 0;
+      font: 700 20px/1 var(--font-hud); letter-spacing: .14em; text-transform: uppercase;
+      color: #041018; background: var(--cyan); clip-path: var(--chamfer-sm);
+    }
+    .go:hover { background: var(--cyan-bright); }
+    .go.ghost { background: rgba(255,255,255,0.08); color: var(--text); margin-top: 8px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin: 12px 0; font-size: 14px; }
+    .stats div { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.07); padding: 4px 0; }
+    .stats b { font-family: var(--font-hud); font-size: 16px; }
+    .win h1 { color: var(--ok); } .lose h1 { color: var(--danger); }
+    a.back { color: var(--cyan-bright); font-size: 13px; }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Покажчики -->
+  <section class="panel" id="hud" hidden>
+    <h2>Стан корабля</h2>
+    <div class="gauge" id="g-temp">
+      <div class="gauge-head">Температура <b></b></div>
+      <div class="bar"><span class="band"></span><span class="mark"></span></div>
+      <small></small>
+    </div>
+    <div class="gauge" id="g-nih">
+      <div class="gauge-head">Нігілій <b></b></div>
+      <div class="bar"><i></i></div>
+      <small></small>
+    </div>
+    <div class="gauge" id="g-fuel">
+      <div class="gauge-head">Паливо <b></b></div>
+      <div class="bar"><i></i></div>
+      <small></small>
+    </div>
+    <div class="gauge" id="g-weight">
+      <div class="gauge-head">Вага <b></b></div>
+      <div class="bar"><i></i></div>
+      <small></small>
+    </div>
+    <div class="systems">
+      <div class="chip" id="c-heater"><span>Обігрів [H]</span>—</div>
+      <div class="chip" id="c-hull"><span>Обшивка</span>—</div>
+      <div class="chip" id="c-tank"><span>Бак</span>—</div>
+      <div class="chip" id="c-sealant"><span>Біогерметик</span>—</div>
+    </div>
+  </section>
+
+  <section class="panel" id="leg" hidden>
+    <div class="row"><span>Корабель</span><b id="leg-target">—</b></div>
+    <div class="bar"><i id="leg-bar"></i></div>
+    <div class="row"><span id="leg-left">—</span><span id="fuel-forecast">—</span></div>
+  </section>
+
+  <section class="panel" id="keys" hidden>
+    <h2>Керування</h2>
+    <div><span>Вліво / вправо</span><kbd>← → / A D</kbd></div>
+    <div><span>Форсаж</span><kbd>↑ / W</kbd></div>
+    <div><span>Гальмо</span><kbd>↓ / S</kbd></div>
+    <div><span>Обігрів</span><kbd>H</kbd></div>
+    <div><span>Ремонт (тримати)</span><kbd>R</kbd></div>
+    <div><span>Пауза</span><kbd>P / Esc</kbd></div>
+  </section>
+
+  <section class="panel" id="log" hidden></section>
+
+  <div id="alert"></div>
+  <div id="repair" hidden>РЕМОНТ…<div class="bar"><i id="repair-bar"></i></div></div>
+
+  <!-- Старт -->
+  <div class="screen" id="start">
+    <div class="card">
+      <h1>Перегін</h1>
+      <p>Ви летите до наступної планети маршруту. Корабель сам тримає курс уперед — ваша справа вивертати від комет і стежити за приладами: температура 16–24 °C, нігілій для дихання, паливо на двигуни й обігрів. Кожна планета — 1 ресурс у трюм.</p>
+      <h3>Куди летимо</h3>
+      <div class="options" id="planet-options"></div>
+      <h3>Завантаження трюму</h3>
+      <div class="options" id="load-options"></div>
+      <button class="go" id="start-btn">В останню путь</button>
+      <p style="margin-top:12px"><a class="back" href="index.html">← Карта маршруту</a></p>
+    </div>
+  </div>
+
+  <!-- Фінал -->
+  <div class="screen" id="end" hidden>
+    <div class="card" id="end-card">
+      <h1 id="end-title"></h1>
+      <p id="end-text"></p>
+      <div class="stats" id="end-stats"></div>
+      <button class="go" id="again-btn">Ще раз</button>
+      <button class="go ghost" id="menu-btn">Інша планета</button>
+    </div>
+  </div>
+
+  <!-- Пауза -->
+  <div class="screen" id="pause" hidden>
+    <div class="card" style="text-align:center">
+      <h1>Пауза</h1>
+      <p>P або Esc — продовжити</p>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       НАЛАШТУВАННЯ БАЛАНСУ — крутіть ці числа, щоб знайти "цікаво грати"
+       ===================================================================== */
+    const CONFIG = {
+      legLength: 11000,         // довжина перегону у "світових" одиницях
+      kmPerUnit: 0.2,           // для відображення у км
+
+      speedCruise: 190,         // швидкість без кнопок
+      speedBoost: 340,          // форсаж (↑)
+      speedBrake: 90,           // гальмо (↓)
+      speedAccel: 260,          // як швидко змінюється швидкість
+
+      strafeAccel: 1500,        // бічне прискорення (при вазі 28 т)
+      strafeDamping: 4.2,       // "тертя" — як швидко гасне бічний рух
+
+      // Паливо, од./с (множиться на вагу/28)
+      fuelBase: 0.45,
+      fuelBoost: 1.6,
+      fuelStrafe: 0.55,
+      fuelHeater: 0.7,
+      fuelLeakRate: 1.6,        // поки бак пробитий
+
+      // Температура, °C/с
+      tempLimits: [16, 24],
+      tempSpaceCooling: -0.38,  // космос холодний
+      tempHeater: +0.75,        // обігрів увімкнено
+      tempBoostHeat: +0.25,     // форсаж гріє двигуни
+      tempGrace: 4,             // секунд поза нормою до загибелі
+      tempColdZone: 0.95,       // крижана туманність охолоджує
+      tempGlassZone: 0.85,      // дощ зі скла нагріває
+
+      // Нігілій, %/с
+      nihBreath: 0.22,
+      nihPerCrack: 0.9,         // витік за кожну тріщину
+
+      weightLimit: 30,
+      repairTime: 1.4,          // секунд тримати R
+      invulnTime: 1.1,          // після удару
+
+      cometRate: 0.75,          // комет за секунду у звичайному космосі
+      pickupRate: 0.12,         // каністр сонячного пилу за секунду
+    };
+
+    const SHIP_START = { temperature: 18.6, nihilium: 73, fuel: 120, sealant: 2 };
+
+    const LOADS = [
+      { id: "light", name: "Легкий", weight: 24, desc: "24 т · спритний, але в трюмі мало: −1 герметик", sealant: 1 },
+      { id: "normal", name: "Звичайний", weight: 28, desc: "28 т · як на карті", sealant: 2 },
+      { id: "heavy", name: "Важкий", weight: 32, desc: "32 т · +2 герметики, але неповороткий і жере паливо", sealant: 4 },
+    ];
+
+    // Ті самі планети/загрози, що на карті (index.html)
+    const RESOURCE_NAMES = {
+      crystals: "Теплові кристали", ice: "Лід", dust: "Сонячний пил", sealant: "Біогерметик", nihilium: "Нігілій",
+    };
+    const PLANETS = [
+      { name: "Велор", color: "#e85d4c", resource: "crystals", threats: ["meteor", "gravity", "glass"] },
+      { name: "Кайрос", color: "#3d8bfd", resource: "ice", threats: ["cold", "acid"] },
+      { name: "Міра", color: "#f2b705", resource: "dust", threats: ["glass", "leak", "meteor"] },
+      { name: "Орбіс", color: "#2fbf71", resource: "sealant", threats: ["storm", "acid", "gravity"] },
+      { name: "Лунара", color: "#9b59d0", resource: "nihilium", threats: ["cold", "leak", "storm"] },
+    ];
+
+    /* Події перегону. Кожна має зону (у частках довжини перегону),
+       впливає на корабель поки ми всередині, і має свій вигляд. */
+    const EVENTS = {
+      meteor: { name: "Метеоритний дощ", hint: "Комети сиплються густо — маневруйте!", length: 0.16, tint: "rgba(255,140,60,0.10)" },
+      gravity: { name: "Неймовірне тяжіння", hint: `Тягне до аномалії. Вага понад ${CONFIG.weightLimit} т — не вирветесь`, length: 0.16, tint: "rgba(150,90,255,0.10)" },
+      glass: { name: "Дощ зі скла", hint: "Обшивка гріється — охолодіть корабель заздалегідь, вимкніть обігрів", length: 0.14, tint: "rgba(255,220,160,0.10)" },
+      cold: { name: "Крижана туманність", hint: "Прогрійте корабель заздалегідь і проскочіть форсажем", length: 0.16, tint: "rgba(120,200,255,0.14)" },
+      acid: { name: "Кислотний дощ", hint: "Роз'їдає обшивку — тримайте герметик напоготові", length: 0.14, tint: "rgba(140,255,120,0.10)" },
+      storm: { name: "Ураган із газом і залізом", hint: "Бічний вітер, отруйний газ, уламки", length: 0.15, tint: "rgba(200,200,170,0.10)" },
+      leak: { name: "Витік палива", hint: "Тріщина в баку! Ремонт — R", length: 0, tint: null },
+    };
+
+    /* ===================================================================== */
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    let W = 0, H = 0, DPR = 1;
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W * DPR; canvas.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const rand = (a, b) => a + Math.random() * (b - a);
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const fmt = (v, d = 1) => v.toLocaleString("uk-UA", { maximumFractionDigits: d, minimumFractionDigits: d });
+
+    /* ---------- Вибір на старті ---------- */
+    let chosenPlanet = PLANETS[2];
+    let chosenLoad = LOADS[1];
+    function buildOptions() {
+      const po = document.getElementById("planet-options");
+      po.replaceChildren(...PLANETS.map((p) => {
+        const b = document.createElement("button");
+        b.className = "opt" + (p === chosenPlanet ? " sel" : "");
+        b.innerHTML = `<span style="color:${p.color};font-size:15px;font-family:var(--font-hud);font-weight:700;margin:0">● ${p.name}</span>
+          <span>Ресурс: ${RESOURCE_NAMES[p.resource]}</span>
+          <span>Загрози: ${p.threats.map((t) => EVENTS[t].name).join(", ")}</span>`;
+        b.onclick = () => { chosenPlanet = p; buildOptions(); };
+        return b;
+      }));
+      const lo = document.getElementById("load-options");
+      lo.replaceChildren(...LOADS.map((l) => {
+        const b = document.createElement("button");
+        b.className = "opt" + (l === chosenLoad ? " sel" : "");
+        b.innerHTML = `${l.name}<span>${l.desc}</span>`;
+        b.onclick = () => { chosenLoad = l; buildOptions(); };
+        return b;
+      }));
+    }
+    buildOptions();
+
+    /* ---------- Стан гри ---------- */
+    let S = null;          // стан перегону
+    let running = false, paused = false;
+    const keys = new Set();
+
+    function newGame() {
+      // Як на карті: з переліку загроз спрацьовує не все. Беремо 2 випадкові (або всі, якщо їх 2).
+      const pool = [...chosenPlanet.threats].sort(() => Math.random() - 0.5).slice(0, 2);
+      const slots = [0.22, 0.58];
+      const events = pool.map((id, i) => {
+        const start = slots[i] + rand(-0.04, 0.06);
+        return { id, ...EVENTS[id], start, end: start + EVENTS[id].length, announced: false, entered: false, wellX: rand(0.3, 0.7) };
+      });
+      S = {
+        planet: chosenPlanet,
+        load: chosenLoad,
+        t: 0,
+        dist: 0,
+        speed: CONFIG.speedCruise,
+        ship: { x: W / 2, vx: 0, tilt: 0 },
+        temperature: SHIP_START.temperature,
+        nihilium: SHIP_START.nihilium,
+        fuel: SHIP_START.fuel,
+        fuelMax: SHIP_START.fuel,
+        weight: chosenLoad.weight,
+        sealant: chosenLoad.sealant,
+        cracks: 0,
+        tankLeak: false,
+        heater: true,
+        tempOut: 0,
+        invuln: 0,
+        repairing: 0,
+        hits: 0,
+        dodged: 0,
+        fuelUsed: 0,
+        events,
+        comets: [],
+        pickups: [],
+        particles: [],
+        spawnAcc: 0,
+        pickupAcc: 0,
+        acidAcc: 0,
+        shake: 0,
+        flash: 0,
+        fuelRateAvg: 1.2,
+        log: [],
+      };
+      document.getElementById("leg-target").textContent = `${chosenPlanet.name} · ${RESOURCE_NAMES[chosenPlanet.resource]}`;
+      document.getElementById("log").replaceChildren();
+      addLog(`Курс на ${chosenPlanet.name}. Можливі загрози: ${chosenPlanet.threats.map((t) => EVENTS[t].name).join(", ")}.`);
+    }
+
+    function addLog(text, cls = "") {
+      const p = document.createElement("p");
+      p.textContent = text;
+      if (cls) p.className = cls;
+      const log = document.getElementById("log");
+      log.prepend(p);
+      while (log.children.length > 6) log.lastChild.remove();
+    }
+
+    let alertTimer = 0;
+    function showAlert(title, small = "", danger = false, time = 2.6) {
+      const a = document.getElementById("alert");
+      a.innerHTML = `${title}${small ? `<small>${small}</small>` : ""}`;
+      a.classList.toggle("danger", danger);
+      a.classList.add("show");
+      alertTimer = time;
+    }
+
+    /* ---------- Керування ---------- */
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if (["arrowleft", "arrowright", "arrowup", "arrowdown", " "].includes(k)) e.preventDefault();
+      if (!running) return;
+      if (k === "p" || k === "escape" || k === "з") { togglePause(); return; }
+      if (e.repeat) { keys.add(k); return; }
+      keys.add(k);
+      if ((k === "h" || k === "р") && !paused) {
+        S.heater = !S.heater;
+        addLog(S.heater ? "Обігрів увімкнено." : "Обігрів вимкнено.");
+      }
+    });
+    window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+    window.addEventListener("blur", () => { keys.clear(); if (running && !paused) togglePause(); });
+    // Підтримка української розкладки
+    const held = (...ks) => ks.some((k) => keys.has(k));
+    const LEFT = () => held("arrowleft", "a", "ф");
+    const RIGHT = () => held("arrowright", "d", "в");
+    const UP = () => held("arrowup", "w", "ц");
+    const DOWN = () => held("arrowdown", "s", "і", "ы");
+    const REPAIR = () => held("r", "к");
+
+    function togglePause() {
+      paused = !paused;
+      document.getElementById("pause").hidden = !paused;
+      if (!paused) last = performance.now();
+    }
+
+    /* ---------- Спавн ---------- */
+    function spawnComet(big = false, fromSide = 0) {
+      const r = big ? rand(20, 30) : rand(8, 17);
+      S.comets.push({
+        x: fromSide ? (fromSide < 0 ? -40 : W + 40) : rand(20, W - 20),
+        y: fromSide ? rand(-40, H * 0.4) : -50,
+        vx: fromSide ? -fromSide * rand(120, 220) : rand(-70, 70),
+        vy: rand(30, 150),
+        r,
+        rot: rand(0, 6.28),
+        spin: rand(-2, 2),
+        hue: rand(170, 215),
+        passed: false,
+        pts: Array.from({ length: 9 }, () => rand(0.75, 1.1)),
+      });
+    }
+    function spawnPickup() {
+      S.pickups.push({ x: rand(60, W - 60), y: -30, t: rand(0, 6) });
+    }
+    function burst(x, y, color, n = 18, speed = 220) {
+      for (let i = 0; i < n; i++) {
+        const a = rand(0, Math.PI * 2), v = rand(speed * 0.3, speed);
+        S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.35, 0.9), max: 0.9, color, size: rand(1.5, 3.5) });
+      }
+    }
+
+    /* ---------- Логіка ---------- */
+    const SHIP_Y = () => H * 0.78;
+    const SHIP_R = 15;
+
+    function activeEvents() {
+      const p = S.dist / CONFIG.legLength;
+      return S.events.filter((e) => p >= e.start && p <= e.end);
+    }
+
+    function update(dt) {
+      S.t += dt;
+      const p = S.dist / CONFIG.legLength;
+      const mass = S.weight / 28;
+      const act = activeEvents();
+      const has = (id) => act.some((e) => e.id === id);
+
+      // Анонси подій заздалегідь
+      for (const e of S.events) {
+        const ahead = (e.start - p) * CONFIG.legLength / Math.max(S.speed, 1);
+        if (!e.announced && ahead < 3.5) {
+          e.announced = true;
+          showAlert(`⚠ Попереду: ${e.name}`, e.hint, false, 3.2);
+        }
+        if (!e.entered && p >= e.start) {
+          e.entered = true;
+          if (e.id === "leak") {
+            S.tankLeak = true; S.shake = 0.5; S.flash = 0.4;
+            showAlert("Пробито бак!", "Паливо витікає — тримайте R, щоб залатати", true, 3);
+            addLog("Тріщина в паливному баку.", "bad");
+          } else addLog(`Увійшли в зону: ${e.name}.`, "bad");
+        }
+      }
+
+      // Швидкість уперед
+      let target = CONFIG.speedCruise;
+      const boosting = UP() && S.fuel > 0;
+      if (boosting) target = CONFIG.speedBoost;
+      if (DOWN()) target = CONFIG.speedBrake;
+      S.speed += clamp(target - S.speed, -CONFIG.speedAccel * dt, CONFIG.speedAccel * dt);
+      S.dist += S.speed * dt;
+
+      // Бічний рух (важчий корабель — неповоротливіший)
+      const repairSlow = S.repairing > 0 ? 0.45 : 1;
+      let ax = 0;
+      const dir = (RIGHT() ? 1 : 0) - (LEFT() ? 1 : 0);
+      if (dir && S.fuel > 0) ax += dir * CONFIG.strafeAccel / mass * repairSlow;
+      if (has("storm")) ax += Math.sin(S.t * 0.9) * 520 + 260;
+      if (has("gravity")) {
+        const ev = act.find((e) => e.id === "gravity");
+        const wx = ev.wellX * W;
+        const dx = wx - S.ship.x;
+        const pull = 1150 * Math.pow(mass * 28 / CONFIG.weightLimit, 3);
+        ax += Math.sign(dx) * pull * clamp(Math.abs(dx) / 180, 0.35, 1.4);
+        if (Math.abs(dx) < 34 && S.invuln <= 0) {
+          damage(2, "Затягнуло в ядро аномалії!");
+          S.fuel -= 12;
+          S.ship.vx += (dx < 0 ? 1 : -1) * 600;
+        }
+      }
+      S.ship.vx += ax * dt;
+      S.ship.vx -= S.ship.vx * CONFIG.strafeDamping * dt;
+      S.ship.x += S.ship.vx * dt;
+      if (S.ship.x < 24) { S.ship.x = 24; S.ship.vx = Math.abs(S.ship.vx) * 0.3; }
+      if (S.ship.x > W - 24) { S.ship.x = W - 24; S.ship.vx = -Math.abs(S.ship.vx) * 0.3; }
+      S.ship.tilt += (clamp(S.ship.vx / 500, -0.5, 0.5) - S.ship.tilt) * Math.min(1, dt * 10);
+
+      // Паливо
+      let rate = CONFIG.fuelBase * (S.speed / CONFIG.speedCruise);
+      if (boosting) rate += CONFIG.fuelBoost;
+      if (dir) rate += CONFIG.fuelStrafe;
+      if (S.heater) rate += CONFIG.fuelHeater;
+      rate *= mass;
+      if (S.tankLeak) rate += CONFIG.fuelLeakRate;
+      const used = rate * dt;
+      S.fuel -= used; S.fuelUsed += used;
+      S.fuelRateAvg += (rate / Math.max(S.speed, 1) - S.fuelRateAvg) * Math.min(1, dt * 0.6); // паливо на одиницю шляху
+
+      // Температура
+      let dT = CONFIG.tempSpaceCooling;
+      if (S.heater && S.fuel > 0) dT += CONFIG.tempHeater;
+      if (boosting) dT += CONFIG.tempBoostHeat;
+      if (has("cold")) dT -= CONFIG.tempColdZone;
+      if (has("glass")) dT += CONFIG.tempGlassZone;
+      if (S.cracks > 0) dT -= 0.12 * S.cracks;   // тріщини випускають тепло
+      S.temperature += dT * dt;
+      const [tMin, tMax] = CONFIG.tempLimits;
+      if (S.temperature < tMin || S.temperature > tMax) S.tempOut += dt;
+      else S.tempOut = Math.max(0, S.tempOut - dt * 2);
+
+      // Нігілій
+      let dN = -CONFIG.nihBreath - CONFIG.nihPerCrack * S.cracks;
+      if (has("storm")) dN -= 0.35;
+      S.nihilium += dN * dt;
+
+      // Кислота роз'їдає обшивку
+      if (has("acid")) {
+        S.acidAcc += dt;
+        if (S.acidAcc > 2.2) { S.acidAcc = 0; if (Math.random() < 0.45) damage(1, "Кислота проїла обшивку."); }
+      }
+
+      // Ремонт: спершу бак, потім обшивка
+      const needsRepair = S.tankLeak || S.cracks > 0;
+      if (REPAIR() && needsRepair && S.sealant > 0) {
+        S.repairing += dt;
+        if (S.repairing >= CONFIG.repairTime) {
+          S.repairing = 0; S.sealant -= 1;
+          if (S.tankLeak) { S.tankLeak = false; addLog("Бак залатано.", "good"); }
+          else { S.cracks -= 1; addLog("Тріщину в обшивці залатано.", "good"); }
+          burst(S.ship.x, SHIP_Y(), "#4ade80", 14, 120);
+        }
+      } else {
+        if (REPAIR() && needsRepair && S.sealant <= 0 && alertTimer <= 0) showAlert("Немає біогерметика", "Латати нічим", true, 1.5);
+        S.repairing = 0;
+      }
+
+      // Комети
+      let cRate = CONFIG.cometRate * (0.7 + p * 0.6);
+      if (has("meteor")) cRate = 4.2;
+      if (has("storm")) cRate += 1.2;
+      S.spawnAcc += cRate * dt;
+      while (S.spawnAcc >= 1) {
+        S.spawnAcc -= 1;
+        if (has("storm") && Math.random() < 0.5) spawnComet(false, -1);
+        else spawnComet(Math.random() < (has("meteor") ? 0.08 : 0.18));
+      }
+      const sy = SHIP_Y();
+      for (const c of S.comets) {
+        c.x += c.vx * dt;
+        c.y += (c.vy + S.speed) * dt;
+        c.rot += c.spin * dt;
+        const d = Math.hypot(c.x - S.ship.x, c.y - sy);
+        if (d < c.r + SHIP_R && S.invuln <= 0 && !c.dead) {
+          c.dead = true;
+          burst(c.x, c.y, `hsl(${c.hue},80%,75%)`, 22, 260);
+          const big = c.r > 19;
+          damage(big ? 2 : 1, big ? "Удар великої комети!" : "Зіткнення з кометою.");
+          S.speed *= 0.6;
+          S.ship.vx += (S.ship.x - c.x) * 14;
+          if (big && Math.random() < 0.5 && !S.tankLeak) { S.tankLeak = true; addLog("Уламок пробив бак!", "bad"); }
+        }
+        if (!c.passed && c.y > sy + 40 && !c.dead) { c.passed = true; if (Math.abs(c.x - S.ship.x) < 120) S.dodged++; }
+      }
+      S.comets = S.comets.filter((c) => !c.dead && c.y < H + 80 && c.x > -80 && c.x < W + 80);
+
+      // Каністри з сонячним пилом (+паливо)
+      S.pickupAcc += CONFIG.pickupRate * dt;
+      if (S.pickupAcc >= 1) { S.pickupAcc -= 1; spawnPickup(); }
+      for (const k of S.pickups) {
+        k.y += S.speed * dt; k.t += dt;
+        if (Math.hypot(k.x - S.ship.x, k.y - sy) < 30) {
+          k.dead = true; S.fuel = Math.min(S.fuelMax, S.fuel + 10);
+          burst(k.x, k.y, "#f5b53d", 14, 140);
+          addLog("Підібрано сонячний пил: паливо +10.", "good");
+        }
+      }
+      S.pickups = S.pickups.filter((k) => !k.dead && k.y < H + 40);
+
+      // Частинки
+      for (const q of S.particles) { q.x += q.vx * dt; q.y += (q.vy + S.speed * 0.3) * dt; q.life -= dt; }
+      S.particles = S.particles.filter((q) => q.life > 0);
+
+      S.invuln = Math.max(0, S.invuln - dt);
+      S.shake = Math.max(0, S.shake - dt);
+      S.flash = Math.max(0, S.flash - dt);
+      if (alertTimer > 0) { alertTimer -= dt; if (alertTimer <= 0) document.getElementById("alert").classList.remove("show"); }
+
+      // Кінець
+      if (S.fuel <= 0) { S.fuel = 0; return finish(false, "Паливо скінчилося. Корабель дрейфує в порожнечі."); }
+      if (S.nihilium <= 0) { S.nihilium = 0; return finish(false, "Нігілій скінчився — екіпажу нічим дихати."); }
+      if (S.tempOut >= CONFIG.tempGrace) {
+        return finish(false, S.temperature < tMin
+          ? `Корабель замерз: ${fmt(S.temperature)} °C. Обігрів треба було тримати.`
+          : `Перегрів: ${fmt(S.temperature)} °C. Системи не витримали.`);
+      }
+      if (S.dist >= CONFIG.legLength) return finish(true);
+    }
+
+    function damage(n, text) {
+      S.cracks += n; S.hits += 1;
+      S.invuln = CONFIG.invulnTime; S.shake = 0.45; S.flash = 0.35;
+      addLog(`${text} Тріщин: ${S.cracks}.`, "bad");
+      if (S.cracks >= 2) showAlert("Витік нігілію!", `Тріщин: ${S.cracks}. Тримайте R для ремонту`, true, 2.2);
+    }
+
+    /* ---------- Малювання ---------- */
+    const STARS = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), z: rand(0.15, 1) }));
+
+    function drawShip(x, y) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(S.ship.tilt);
+      if (S.invuln > 0 && Math.floor(S.invuln * 12) % 2 === 0) ctx.globalAlpha = 0.45;
+
+      // Полум'я
+      const boost = S.speed > CONFIG.speedCruise + 20;
+      const flameL = (boost ? 34 : S.speed < CONFIG.speedCruise - 30 ? 8 : 18) + Math.random() * 6;
+      const g = ctx.createLinearGradient(0, 12, 0, 12 + flameL);
+      g.addColorStop(0, "rgba(180,240,255,0.95)"); g.addColorStop(0.4, "rgba(56,189,248,0.7)"); g.addColorStop(1, "rgba(56,189,248,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(-6, 12); ctx.lineTo(0, 12 + flameL); ctx.lineTo(6, 12); ctx.fill();
+
+      // Корпус
+      ctx.shadowColor = "rgba(56,189,248,0.7)"; ctx.shadowBlur = 16;
+      const body = ctx.createLinearGradient(-16, 0, 16, 0);
+      body.addColorStop(0, "#5b7a92"); body.addColorStop(0.5, "#d9ecf7"); body.addColorStop(1, "#4a657c");
+      ctx.fillStyle = body;
+      ctx.beginPath();
+      ctx.moveTo(0, -22); ctx.lineTo(9, -2); ctx.lineTo(19, 10); ctx.lineTo(18, 15);
+      ctx.lineTo(6, 11); ctx.lineTo(0, 14); ctx.lineTo(-6, 11); ctx.lineTo(-18, 15); ctx.lineTo(-19, 10); ctx.lineTo(-9, -2);
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.ellipse(0, -6, 3.5, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+      // Тріщини
+      ctx.strokeStyle = "rgba(255,90,95,0.9)"; ctx.lineWidth = 1.3;
+      for (let i = 0; i < S.cracks; i++) {
+        const ox = ((i * 37) % 22) - 11, oy = ((i * 23) % 14) - 2;
+        ctx.beginPath(); ctx.moveTo(ox - 3, oy - 3); ctx.lineTo(ox, oy); ctx.lineTo(ox - 1, oy + 4); ctx.moveTo(ox, oy); ctx.lineTo(ox + 4, oy - 1); ctx.stroke();
+      }
+      ctx.restore();
+
+      // Витік газу/палива
+      if (S.cracks > 0 && Math.random() < 0.5 + S.cracks * 0.1) {
+        S.particles.push({ x: x + rand(-10, 10), y: y + rand(-4, 8), vx: rand(-60, 60), vy: rand(10, 60), life: 0.6, max: 0.6, color: "rgba(190,230,255,0.8)", size: rand(1.5, 3) });
+      }
+      if (S.tankLeak && Math.random() < 0.7) {
+        S.particles.push({ x: x + rand(-4, 4), y: y + 10, vx: rand(-25, 25), vy: rand(40, 90), life: 0.7, max: 0.7, color: "rgba(245,181,61,0.85)", size: rand(1.5, 3) });
+      }
+    }
+
+    function drawComet(c) {
+      // Хвіст — проти руху відносно корабля
+      const rvx = c.vx, rvy = c.vy + S.speed;
+      const len = Math.hypot(rvx, rvy) || 1;
+      const tx = -rvx / len, ty = -rvy / len;
+      const tl = c.r * 5.5;
+      const tg = ctx.createLinearGradient(c.x, c.y, c.x + tx * tl, c.y + ty * tl);
+      tg.addColorStop(0, `hsla(${c.hue},90%,75%,0.55)`); tg.addColorStop(1, `hsla(${c.hue},90%,60%,0)`);
+      ctx.fillStyle = tg;
+      const nx = -ty, ny = tx;
+      ctx.beginPath();
+      ctx.moveTo(c.x + nx * c.r * 0.9, c.y + ny * c.r * 0.9);
+      ctx.lineTo(c.x + tx * tl, c.y + ty * tl);
+      ctx.lineTo(c.x - nx * c.r * 0.9, c.y - ny * c.r * 0.9);
+      ctx.fill();
+      // Ядро
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+      ctx.shadowColor = `hsla(${c.hue},90%,70%,0.8)`; ctx.shadowBlur = 14;
+      const hg = ctx.createRadialGradient(-c.r * 0.3, -c.r * 0.3, 1, 0, 0, c.r);
+      hg.addColorStop(0, "#f4fbff"); hg.addColorStop(0.5, `hsl(${c.hue},35%,62%)`); hg.addColorStop(1, `hsl(${c.hue},30%,28%)`);
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      c.pts.forEach((m, i) => {
+        const a = (i / c.pts.length) * Math.PI * 2;
+        const px = Math.cos(a) * c.r * m, py = Math.sin(a) * c.r * m;
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      });
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    function draw() {
+      ctx.save();
+      if (S && S.shake > 0) ctx.translate(rand(-1, 1) * S.shake * 14, rand(-1, 1) * S.shake * 14);
+
+      // Тло
+      const bg = ctx.createRadialGradient(W * 0.5, H * 0.1, 10, W * 0.5, H * 0.5, Math.max(W, H));
+      bg.addColorStop(0, "#0b1d33"); bg.addColorStop(1, "#04070d");
+      ctx.fillStyle = bg; ctx.fillRect(-20, -20, W + 40, H + 40);
+
+      const dist = S ? S.dist : performance.now() * 0.05;
+      for (const s of STARS) {
+        const y = ((s.y * H + dist * s.z * 0.35) % H + H) % H;
+        ctx.fillStyle = `rgba(200,230,255,${0.25 + s.z * 0.6})`;
+        const len = S ? Math.min(14, S.speed * s.z * 0.025) : 1;
+        ctx.fillRect(s.x * W, y, s.z * 1.6, Math.max(1, len));
+      }
+
+      if (!S) { ctx.restore(); return; }
+      const p = clamp(S.dist / CONFIG.legLength, 0, 1);
+
+      // Планета-ціль росте на горизонті
+      const pr = 18 + Math.pow(p, 2.2) * Math.min(W, H) * 0.42;
+      const py = -pr * 0.55 + p * pr * 0.6;
+      const pg = ctx.createRadialGradient(W / 2 - pr * 0.3, py - pr * 0.3, pr * 0.1, W / 2, py, pr);
+      pg.addColorStop(0, "#ffffff"); pg.addColorStop(0.15, S.planet.color); pg.addColorStop(1, "#05080f");
+      ctx.shadowColor = S.planet.color; ctx.shadowBlur = 40;
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(W / 2, Math.max(py, 40 + pr * 0.1), pr, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Зони подій — смуги, що наближаються згори
+      for (const e of S.events) {
+        if (!e.tint) continue;
+        const sy = SHIP_Y();
+        const top = sy - (e.end * CONFIG.legLength - S.dist);
+        const bottom = sy - (e.start * CONFIG.legLength - S.dist);
+        if (bottom < 0 || top > H) continue;
+        ctx.fillStyle = e.tint;
+        ctx.fillRect(0, top, W, bottom - top);
+        // Межі зони
+        ctx.strokeStyle = e.tint.replace(/0\.\d+\)/, "0.6)"); ctx.setLineDash([10, 8]); ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, bottom); ctx.lineTo(W, bottom); ctx.moveTo(0, top); ctx.lineTo(W, top); ctx.stroke(); ctx.setLineDash([]);
+        if (bottom > 20 && bottom < H) {
+          ctx.fillStyle = "rgba(232,244,252,0.8)"; ctx.font = "600 13px Rajdhani, sans-serif"; ctx.textAlign = "left";
+          ctx.fillText(e.name.toUpperCase(), 290, bottom - 8);
+        }
+        // Ефекти всередині
+        const visTop = Math.max(0, top), visBot = Math.min(H, bottom);
+        if (e.id === "gravity") {
+          const wx = e.wellX * W, wy = (visTop + visBot) / 2;
+          for (let i = 0; i < 4; i++) {
+            ctx.strokeStyle = `rgba(170,120,255,${0.5 - i * 0.1})`; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(wx, wy, 20 + i * 26 + Math.sin(S.t * 3 + i) * 5, S.t * (2 - i * 0.3), S.t * (2 - i * 0.3) + 4.4); ctx.stroke();
+          }
+          ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(wx, wy, 14, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(170,120,255,0.35)"; ctx.setLineDash([4, 6]);
+          ctx.beginPath(); ctx.moveTo(wx, visTop); ctx.lineTo(wx, visBot); ctx.stroke(); ctx.setLineDash([]);
+        }
+        if (e.id === "acid" || e.id === "glass" || e.id === "storm") {
+          const col = e.id === "acid" ? "rgba(150,255,120,0.5)" : e.id === "glass" ? "rgba(255,240,210,0.65)" : "rgba(220,220,190,0.45)";
+          ctx.strokeStyle = col; ctx.lineWidth = e.id === "glass" ? 1.5 : 1;
+          for (let i = 0; i < 40; i++) {
+            const rx = ((i * 97.3 + S.t * (e.id === "storm" ? 300 : 40)) % W);
+            const ry = visTop + (((i * 53.7) + S.t * 500) % Math.max(1, visBot - visTop));
+            ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + (e.id === "storm" ? 18 : 3), ry + 14); ctx.stroke();
+          }
+        }
+      }
+
+      // Каністри
+      for (const k of S.pickups) {
+        ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(Math.sin(k.t * 2) * 0.4);
+        ctx.shadowColor = "#f5b53d"; ctx.shadowBlur = 14;
+        ctx.fillStyle = "#f5b53d"; ctx.fillRect(-7, -10, 14, 20);
+        ctx.fillStyle = "#3a2a08"; ctx.fillRect(-4, -5, 8, 3); ctx.fillRect(-4, 1, 8, 3);
+        ctx.restore();
+      }
+
+      for (const c of S.comets) drawComet(c);
+      drawShip(S.ship.x, SHIP_Y());
+
+      for (const q of S.particles) {
+        ctx.globalAlpha = clamp(q.life / q.max, 0, 1);
+        ctx.fillStyle = q.color; ctx.fillRect(q.x, q.y, q.size, q.size);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+
+      // Віньєтки стану
+      const [tMin, tMax] = CONFIG.tempLimits;
+      if (S.temperature < tMin + 1.2) vignette(`rgba(120,200,255,${clamp((tMin + 1.2 - S.temperature) / 3, 0, 0.55)})`);
+      if (S.temperature > tMax - 1.2) vignette(`rgba(255,120,60,${clamp((S.temperature - tMax + 1.2) / 3, 0, 0.55)})`);
+      if (S.flash > 0) { ctx.fillStyle = `rgba(255,90,95,${S.flash * 0.6})`; ctx.fillRect(0, 0, W, H); }
+    }
+    function vignette(color) {
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, color);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+
+    /* ---------- HUD ---------- */
+    function gauge(id, text, pct, level, note) {
+      const g = document.getElementById(id);
+      g.querySelector("b").textContent = text;
+      const i = g.querySelector("i");
+      if (i) i.style.setProperty("--v", `${clamp(pct, 0, 100)}%`);
+      g.classList.toggle("warn", level === 1);
+      g.classList.toggle("crit", level === 2);
+      g.querySelector("small").textContent = note || "";
+    }
+    function chip(id, text, cls) {
+      const c = document.getElementById(id);
+      c.lastChild.textContent = text;
+      c.className = "chip " + (cls || "");
+    }
+
+    function renderHUD() {
+      const [tMin, tMax] = CONFIG.tempLimits;
+      // Температура: шкала 8..32 °C, зелена смуга — норма
+      const tg = document.getElementById("g-temp");
+      const lo = 8, hi = 32, toPct = (v) => ((v - lo) / (hi - lo)) * 100;
+      tg.querySelector(".band").style.cssText = `left:${toPct(tMin)}%;width:${toPct(tMax) - toPct(tMin)}%`;
+      tg.querySelector(".mark").style.left = `${clamp(toPct(S.temperature), 0, 100)}%`;
+      const tOut = S.temperature < tMin || S.temperature > tMax;
+      const tNear = S.temperature < tMin + 1 || S.temperature > tMax - 1;
+      const trend = activeEvents().some((e) => e.id === "cold") ? "↓↓" : activeEvents().some((e) => e.id === "glass") ? "↑↑" : S.heater ? "↑" : "↓";
+      gauge("g-temp", `${fmt(S.temperature)} °C ${trend}`, 0, tOut ? 2 : tNear ? 1 : 0,
+        tOut ? `Поза нормою! Загибель через ${fmt(Math.max(0, CONFIG.tempGrace - S.tempOut))} с` : `Норма ${tMin}–${tMax} °C`);
+
+      const nihLeft = S.nihilium / (CONFIG.nihBreath + CONFIG.nihPerCrack * S.cracks);
+      gauge("g-nih", `${Math.round(S.nihilium)}%`, S.nihilium, S.nihilium < 15 ? 2 : S.nihilium < 35 || S.cracks > 0 ? 1 : 0,
+        S.cracks > 0 ? `Витік! Вистачить на ~${Math.round(nihLeft)} с` : "");
+
+      gauge("g-fuel", `${Math.round(S.fuel)} од.`, (S.fuel / S.fuelMax) * 100, S.fuel < 15 ? 2 : S.fuel < 35 || S.tankLeak ? 1 : 0,
+        S.tankLeak ? "Бак пробито — паливо витікає" : "");
+
+      const over = S.weight > CONFIG.weightLimit;
+      gauge("g-weight", `${fmt(S.weight)} т`, (S.weight / 40) * 100, over ? 1 : 0, over ? `Понад ${CONFIG.weightLimit} т: важко маневрувати, тяжіння небезпечне` : `Ліміт ${CONFIG.weightLimit} т`);
+
+      chip("c-heater", S.heater ? "УВІМК." : "ВИМК.", S.heater ? "on" : "");
+      chip("c-hull", S.cracks ? `${S.cracks} тріщ.` : "ціла", S.cracks ? "bad" : "");
+      chip("c-tank", S.tankLeak ? "ВИТІК" : "цілий", S.tankLeak ? "bad" : "");
+      chip("c-sealant", `${S.sealant} шт.`, S.sealant ? "" : "bad");
+
+      // Маршрут і прогноз палива
+      const p = clamp(S.dist / CONFIG.legLength, 0, 1);
+      document.getElementById("leg-bar").style.setProperty("--v", `${p * 100}%`);
+      const leftUnits = CONFIG.legLength - S.dist;
+      document.getElementById("leg-left").textContent = `${Math.round(leftUnits * CONFIG.kmPerUnit)} км · ~${Math.round(leftUnits / Math.max(S.speed, 1))} с`;
+      const need = leftUnits * S.fuelRateAvg;
+      const ff = document.getElementById("fuel-forecast");
+      ff.textContent = `Паливо до цілі ≈ ${Math.round(need)} од.`;
+      ff.classList.toggle("short", need > S.fuel);
+
+      const rep = document.getElementById("repair");
+      rep.hidden = S.repairing <= 0;
+      document.getElementById("repair-bar").style.setProperty("--v", `${(S.repairing / CONFIG.repairTime) * 100}%`);
+    }
+
+    /* ---------- Цикл ---------- */
+    let last = performance.now();
+    function frame(now) {
+      const dt = clamp((now - last) / 1000, 0, 0.05);
+      last = now;
+      if (running && !paused) { update(dt); }
+      draw();
+      if (running && !paused && S) renderHUD();
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+
+    function setHUD(on) {
+      ["hud", "leg", "keys", "log"].forEach((id) => (document.getElementById(id).hidden = !on));
+    }
+
+    function start() {
+      newGame();
+      S.ship.x = W / 2;
+      document.getElementById("start").hidden = true;
+      document.getElementById("end").hidden = true;
+      setHUD(true);
+      running = true; paused = false; last = performance.now();
+      showAlert(`Курс: ${S.planet.name}`, "Тримайте температуру в нормі й не врізайтесь у комети", false, 3);
+    }
+
+    function finish(win, reason) {
+      running = false;
+      keys.clear();
+      document.getElementById("alert").classList.remove("show");
+      document.getElementById("repair").hidden = true;
+      const card = document.getElementById("end-card");
+      card.className = "card " + (win ? "win" : "lose");
+      document.getElementById("end-title").textContent = win ? `Прибули: ${S.planet.name}` : "Політ провалено";
+      document.getElementById("end-text").textContent = win
+        ? `Отримано ресурс: ${RESOURCE_NAMES[S.planet.resource]}. Залишок ресурсів корабля переходить на наступний перегін.`
+        : `${reason} Пройдено ${Math.round(clamp(S.dist / CONFIG.legLength, 0, 1) * 100)}% шляху.`;
+      const rows = [
+        ["Температура", `${fmt(S.temperature)} °C`],
+        ["Нігілій", `${Math.round(S.nihilium)}%`],
+        ["Паливо", `${Math.round(S.fuel)} од.`],
+        ["Витрачено палива", `${Math.round(S.fuelUsed)} од.`],
+        ["Зіткнень", S.hits],
+        ["Тріщин зараз", S.cracks + (S.tankLeak ? " + бак" : "")],
+        ["Біогерметик", `${S.sealant} шт.`],
+        ["Час", `${Math.round(S.t)} с`],
+      ];
+      document.getElementById("end-stats").innerHTML = rows.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join("");
+      document.getElementById("end").hidden = false;
+    }
+
+    document.getElementById("start-btn").onclick = start;
+    document.getElementById("again-btn").onclick = start;
+    document.getElementById("menu-btn").onclick = () => {
+      document.getElementById("end").hidden = true;
+      setHUD(false); S = null;
+      document.getElementById("start").hidden = false;
+    };
+
+    // Швидкий запуск для тестів: flight.html?planet=Міра&load=heavy&autostart
+    const qs = new URLSearchParams(location.search);
+    if (qs.get("planet")) chosenPlanet = PLANETS.find((p) => p.name === qs.get("planet")) || chosenPlanet;
+    if (qs.get("load")) chosenLoad = LOADS.find((l) => l.id === qs.get("load")) || chosenLoad;
+    buildOptions();
+    if (qs.has("autostart")) start();
+  </script>
+</body>
+</html>
