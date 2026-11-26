@@ -86,7 +86,7 @@
     #alert {
       position: fixed; left: 50%; top: 118px; transform: translateX(-50%);
       z-index: 6; padding: 10px 22px; clip-path: var(--chamfer-sm);
-      font: 700 20px/1.1 var(--font-hud); letter-spacing: .08em; text-transform: uppercase; text-align: center;
+      font: 700 28px/1.1 var(--font-hud); letter-spacing: .08em; text-transform: uppercase; text-align: center;
       background: rgba(245,181,61,0.16); color: var(--amber); border: 1px solid var(--amber);
       opacity: 0; transition: opacity .25s; pointer-events: none;
     }
@@ -264,8 +264,24 @@
       repairTime: 1.4,          // секунд тримати R
       invulnTime: 1.1,          // після удару
 
-      cometRate: 0.75,          // комет за секунду у звичайному космосі
+      cometRate: 0.35,          // комет за секунду у спокійному космосі (між загрозами)
+      meteorRate: 4.2,          // комет за секунду в метеоритному дощі
       pickupRate: 0.12,         // каністр сонячного пилу за секунду
+
+      // Загрози — кожна має свій виклик, а не лише "більше комет"
+      shardRate: 2.0,           // дощ зі скла: залпів осколків за секунду (по 3–5 у залпі)
+      shardHeat: 0.9,           // °C за влучання осколка
+      shardCrackChance: 0.6,    // шанс, що осколок проб'є обшивку
+      acidCloudRate: 0.9,       // кислотний дощ: хмар за секунду (їх треба облітати)
+      acidTick: 0.8,            // секунд у хмарі до нової тріщини
+      stormGust: 1800,          // ураган: сила пориву вбік
+      stormDebris: 2.8,         // ураган: уламків збоку за секунду
+      stormNih: 0.35,           // ураган: отруйний газ, %/с нігілію
+      coldSteer: 0.45,           // крижана туманність: кермо обмерзає (множник маневру)
+      coldIce: 2.4,             // крижана туманність: крижаних брил за секунду
+      gravityBend: 400,         // тяжіння викривлює політ комет
+      fogStorm: 1400,           // видимість в урагані (глибина, звідки видно об'єкти)
+      fogCold: 1300,            // видимість у крижаній туманності
     };
 
     const SHIP_START = { temperature: 18.6, nihilium: 73, fuel: 120, sealant: 2 };
@@ -293,10 +309,10 @@
     const EVENTS = {
       meteor: { name: "Метеоритний дощ", hint: "Комети сиплються густо — маневруйте!", length: 0.16, tint: "rgba(255,140,60,0.10)" },
       gravity: { name: "Неймовірне тяжіння", hint: `Тягне до аномалії. Вага понад ${CONFIG.weightLimit} т — не вирветесь`, length: 0.16, tint: "rgba(150,90,255,0.10)" },
-      glass: { name: "Дощ зі скла", hint: "Обшивка гріється — охолодіть корабель заздалегідь, вимкніть обігрів", length: 0.14, tint: "rgba(255,220,160,0.10)" },
-      cold: { name: "Крижана туманність", hint: "Прогрійте корабель заздалегідь і проскочіть форсажем", length: 0.16, tint: "rgba(120,200,255,0.14)" },
-      acid: { name: "Кислотний дощ", hint: "Роз'їдає обшивку — тримайте герметик напоготові", length: 0.14, tint: "rgba(140,255,120,0.10)" },
-      storm: { name: "Ураган із газом і залізом", hint: "Бічний вітер, отруйний газ, уламки", length: 0.15, tint: "rgba(200,200,170,0.10)" },
+      glass: { name: "Дощ зі скла", hint: "Розпечені осколки гріють корпус і б'ють обшивку — вимкніть обігрів, ухиляйтесь", length: 0.14, tint: "rgba(255,220,160,0.10)" },
+      cold: { name: "Крижана туманність", hint: "Туман, кермо обмерзає, корабель холоне — прогрійте заздалегідь і проскочіть форсажем", length: 0.16, tint: "rgba(120,200,255,0.14)" },
+      acid: { name: "Кислотний дощ", hint: "Зелені хмари роз'їдають обшивку — облітайте їх", length: 0.14, tint: "rgba(140,255,120,0.10)" },
+      storm: { name: "Ураган із газом і залізом", hint: "Пориви зносять убік, летять уламки, газ отруює нігілій", length: 0.15, tint: "rgba(200,200,170,0.10)" },
       leak: { name: "Витік палива", hint: "Тріщина в баку! Ремонт — R", length: 0, tint: null },
     };
 
@@ -403,6 +419,13 @@
         spawnAcc: 0,
         pickupAcc: 0,
         acidAcc: 0,
+        clouds: [],          // кислотні хмари
+        glass: [],           // тріщини на склі кабіни (по одній на тріщину обшивки)
+        floaters: [],        // написи, що спливають над кораблем
+        hitstop: 0,          // коротка "заморозка" кадру при ударі
+        pulse: null,         // спалах кольору при вході в зону
+        gust: { phase: "calm", t: 1.5, dir: 1 },
+        vis: VIEW.zFar,      // поточна видимість
         shake: 0,
         flash: 0,
         // Початкова оцінка витрати палива на одиницю шляху (далі уточнюється в польоті)
@@ -423,8 +446,9 @@
       while (log.children.length > 6) log.lastChild.remove();
     }
 
-    let alertTimer = 0;
+    let alertTimer = 0, alertDanger = false;
     function showAlert(title, small = "", danger = false, time = 2.6) {
+      alertDanger = danger;
       const a = document.getElementById("alert");
       a.innerHTML = `${title}${small ? `<small>${small}</small>` : ""}`;
       a.classList.toggle("danger", danger);
@@ -461,6 +485,45 @@
       if (!paused) last = performance.now();
     }
 
+    /* ---------- Звук (WebAudio, без файлів) ---------- */
+    let AC = null;
+    function audio() {
+      try {
+        if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+        if (AC.state === "suspended") AC.resume();
+      } catch (e) { AC = null; }
+      return AC;
+    }
+    function tone(freq, dur, type = "sine", vol = 0.2, slideTo = null, delay = 0) {
+      if (!AC || AC.state !== "running") return;
+      const t0 = AC.currentTime + delay;
+      const o = AC.createOscillator(), g = AC.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t0);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+      o.connect(g).connect(AC.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+    }
+    function noise(dur, vol = 0.3, freq = 900) {
+      if (!AC || AC.state !== "running") return;
+      const len = Math.floor(AC.sampleRate * dur);
+      const buf = AC.createBuffer(1, len, AC.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+      const src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+      f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol;
+      src.buffer = buf; src.connect(f).connect(g).connect(AC.destination); src.start();
+    }
+    const SFX = {
+      hit(big) { noise(big ? 0.7 : 0.4, big ? 0.55 : 0.4, big ? 650 : 1100); tone(big ? 65 : 95, 0.4, "sine", 0.5, 32); },
+      shard() { tone(2200, 0.06, "triangle", 0.06, 1400); },
+      alarm() { tone(880, 0.12, "square", 0.07); tone(660, 0.14, "square", 0.07, null, 0.15); },
+      enter() { tone(200, 0.6, "sawtooth", 0.08, 90); noise(0.5, 0.12, 500); },
+      fix() { tone(520, 0.14, "triangle", 0.14, 880); },
+      pick() { tone(660, 0.1, "triangle", 0.1); tone(990, 0.12, "triangle", 0.1, null, 0.08); },
+      acid() { noise(0.3, 0.2, 2600); },
+      gust() { noise(1.2, 0.18, 380); },
+    };
+
     /* ---------- Спавн ---------- */
     /* Проєкція точки світу (x убік, z уперед, y угору) на екран */
     function proj(x, z, y = 0) {
@@ -473,6 +536,7 @@
     function spawnComet(big = false, fromSide = 0) {
       const r = big ? rand(20, 30) : rand(8, 17);
       S.comets.push({
+        type: "comet",
         x: fromSide ? fromSide * VIEW.lane * 1.7 : rand(-VIEW.lane, VIEW.lane) * 1.05,
         z: fromSide ? rand(700, 2400) : VIEW.zFar,
         vx: fromSide ? -fromSide * rand(260, 420) : rand(-70, 70),
@@ -480,10 +544,24 @@
         r,
         rot: rand(0, 6.28),
         spin: rand(-2, 2),
-        hue: rand(170, 215),
-        passed: false,
+        hue: fromSide ? rand(20, 40) : rand(170, 215),
         pts: Array.from({ length: 9 }, () => rand(0.75, 1.1)),
       });
+    }
+    // Розпечений скляний осколок: дрібний, швидкий, гріє корпус
+    function spawnShard() {
+      // Залп: кілька осколків віялом — між ними треба знайти просвіт
+      const cx = rand(-1, 1) * VIEW.lane, n = Math.floor(rand(3, 6)), vz = rand(500, 750);
+      for (let i = 0; i < n; i++) {
+        S.comets.push({
+          type: "shard", x: cx + rand(-200, 200), z: VIEW.zFar + rand(0, 150),
+          vx: rand(-40, 40), vz: vz + rand(-40, 40), r: rand(4, 7), rot: rand(0, 6.28), spin: rand(-9, 9), hue: 38, pts: [],
+        });
+      }
+    }
+    // Кислотна хмара: широка, повільна, її треба облітати
+    function spawnCloud() {
+      S.clouds.push({ x: rand(-1, 1) * VIEW.lane, z: VIEW.zFar, w: rand(150, 240), depth: rand(280, 440), seed: rand(0, 100) });
     }
     function spawnPickup() {
       S.pickups.push({ x: rand(-0.85, 0.85) * VIEW.lane, z: VIEW.zFar, t: rand(0, 6) });
@@ -494,6 +572,9 @@
         S.particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rand(0.35, 0.9), max: 0.9, color, size: rand(1.5, 3.5) });
       }
     }
+    function floater(text, color) {
+      S.floaters.push({ text, color, t: 1.3, off: rand(-20, 20), slot: S.floaters.length % 4 });
+    }
 
     /* ---------- Логіка ---------- */
 
@@ -503,28 +584,43 @@
     }
 
     function update(dt) {
+      // Коротка "заморозка" кадру при ударі — щоб удар відчувався
+      if (S.hitstop > 0) { S.hitstop -= dt; return; }
       S.t += dt;
       const p = S.dist / CONFIG.legLength;
       const mass = S.weight / 28;
       const act = activeEvents();
       const has = (id) => act.some((e) => e.id === id);
 
-      // Анонси подій заздалегідь
+      // Анонси подій: відлік секунд + сигнал тривоги
       for (const e of S.events) {
         const ahead = (e.start - p) * CONFIG.legLength / Math.max(S.speed, 1);
-        if (!e.announced && ahead < 3.5) {
-          e.announced = true;
-          showAlert(`⚠ Попереду: ${e.name}`, e.hint, false, 3.2);
+        if (!e.announced && ahead < 4) { e.announced = true; e.beep = 99; }
+        if (e.announced && !e.entered) {
+          const sec = Math.max(1, Math.ceil(ahead));
+          if (sec < e.beep) { e.beep = sec; SFX.alarm(); }
+          if (!(alertTimer > 0 && alertDanger)) showAlert(`⚠ ${e.name} · ${sec}`, e.hint, false, 0.25);
         }
         if (!e.entered && p >= e.start) {
           e.entered = true;
+          SFX.enter();
           if (e.id === "leak") {
-            S.tankLeak = true; S.shake = 0.5; S.flash = 0.4;
+            S.tankLeak = true; S.shake = 0.6; S.flash = 0.45;
+            SFX.hit(false);
+            floater("БАК ПРОБИТО", "#f5b53d");
             showAlert("Пробито бак!", "Паливо витікає — тримайте R, щоб залатати", true, 3);
             addLog("Тріщина в паливному баку.", "bad");
-          } else addLog(`Увійшли в зону: ${e.name}.`, "bad");
+          } else {
+            S.pulse = { color: e.tint.replace(/0\.\d+\)/, "0.45)"), t: 0.7 };
+            showAlert(e.name, e.hint, true, 2.4);
+            addLog(`Увійшли в зону: ${e.name}.`, "bad");
+          }
         }
       }
+
+      // Видимість: ураган і туманність ховають далекі об'єкти
+      const visTarget = has("storm") ? CONFIG.fogStorm : has("cold") ? CONFIG.fogCold : VIEW.zFar;
+      S.vis += (visTarget - S.vis) * Math.min(1, dt * 1.5);
 
       // Швидкість уперед
       let target = CONFIG.speedCruise;
@@ -534,20 +630,35 @@
       S.speed += clamp(target - S.speed, -CONFIG.speedAccel * dt, CONFIG.speedAccel * dt);
       S.dist += S.speed * dt;
 
-      // Бічний рух (важчий корабель — неповоротливіший)
+      // Бічний рух (важчий корабель — неповоротливіший, у туманності кермо обмерзає)
       const repairSlow = S.repairing > 0 ? 0.45 : 1;
+      const iceSlow = has("cold") ? CONFIG.coldSteer : 1;
       let ax = 0;
       const dir = (RIGHT() ? 1 : 0) - (LEFT() ? 1 : 0);
-      if (dir && S.fuel > 0) ax += dir * CONFIG.strafeAccel / mass * repairSlow;
-      if (has("storm")) ax += Math.sin(S.t * 0.9) * 520 + 260;
+      if (dir && S.fuel > 0) ax += dir * CONFIG.strafeAccel / mass * repairSlow * iceSlow;
+
+      // Ураган: затишшя → попередження (стрілки) → порив убік
+      if (has("storm")) {
+        const g = S.gust;
+        g.t -= dt;
+        if (g.t <= 0) {
+          if (g.phase === "calm") { g.phase = "warn"; g.t = 0.9; g.dir = Math.random() < 0.5 ? -1 : 1; }
+          else if (g.phase === "warn") { g.phase = "blow"; g.t = 1.6; SFX.gust(); }
+          else { g.phase = "calm"; g.t = rand(1.0, 2.2); }
+        }
+        ax += Math.sin(S.t * 1.3) * 220;
+        if (g.phase === "blow") ax += g.dir * CONFIG.stormGust;
+      } else S.gust.phase = "calm";
+
+      let wellX = null;
       if (has("gravity")) {
         const ev = act.find((e) => e.id === "gravity");
-        const wx = (ev.wellX - 0.5) * 2 * VIEW.lane * 0.8;
+        const wx = wellX = (ev.wellX - 0.5) * 2 * VIEW.lane * 0.8;
         const dx = wx - S.ship.x;
         const pull = 1150 * Math.pow(mass * 28 / CONFIG.weightLimit, 3);
         ax += Math.sign(dx) * pull * clamp(Math.abs(dx) / 180, 0.35, 1.4);
         if (Math.abs(dx) < 34 && S.invuln <= 0) {
-          damage(2, "Затягнуло в ядро аномалії!");
+          damage(2, "Затягнуло в ядро аномалії!", true);
           S.fuel -= 12;
           S.ship.vx += (dx < 0 ? 1 : -1) * 600;
         }
@@ -585,14 +696,8 @@
 
       // Нігілій
       let dN = -CONFIG.nihBreath - CONFIG.nihPerCrack * S.cracks;
-      if (has("storm")) dN -= 0.35;
+      if (has("storm")) dN -= CONFIG.stormNih;
       S.nihilium += dN * dt;
-
-      // Кислота роз'їдає обшивку
-      if (has("acid")) {
-        S.acidAcc += dt;
-        if (S.acidAcc > 2.2) { S.acidAcc = 0; if (Math.random() < 0.45) damage(1, "Кислота проїла обшивку."); }
-      }
 
       // Ремонт: спершу бак, потім обшивка
       const needsRepair = S.tankLeak || S.cracks > 0;
@@ -600,29 +705,36 @@
         S.repairing += dt;
         if (S.repairing >= CONFIG.repairTime) {
           S.repairing = 0; S.sealant -= 1;
-          if (S.tankLeak) { S.tankLeak = false; addLog("Бак залатано.", "good"); }
-          else { S.cracks -= 1; addLog("Тріщину в обшивці залатано.", "good"); }
+          if (S.tankLeak) { S.tankLeak = false; addLog("Бак залатано.", "good"); floater("БАК ЗАЛАТАНО", "#4ade80"); }
+          else { S.cracks -= 1; S.glass.pop(); addLog("Тріщину в обшивці залатано.", "good"); floater("ЗАЛАТАНО", "#4ade80"); }
+          SFX.fix();
           const sp = proj(S.ship.x, 0);
-          burst(sp.x, sp.y - 10, "#4ade80", 14, 120);
+          burst(sp.x, sp.y - 10, "#4ade80", 18, 140);
         }
       } else {
         if (REPAIR() && needsRepair && S.sealant <= 0 && alertTimer <= 0) showAlert("Немає біогерметика", "Латати нічим", true, 1.5);
         S.repairing = 0;
       }
 
-      // Комети
-      let cRate = CONFIG.cometRate * (0.7 + p * 0.6);
-      if (has("meteor")) cRate = 4.2;
-      if (has("storm")) cRate += 1.2;
+      // Спавн: у спокійному космосі комет мало — головне робиться в зонах загроз.
+      // Об'єкти з'являються там, де вони будуть (на горизонті), тож прилітають разом із зоною.
+      const pFar = (S.dist + VIEW.zFar / VIEW.depthScale) / CONFIG.legLength;
+      const far = (id) => S.events.some((e) => e.id === id && pFar >= e.start && pFar <= e.end);
+      const pSide = (S.dist + 1500 / VIEW.depthScale) / CONFIG.legLength;
+      const stormSide = S.events.some((e) => e.id === "storm" && pSide >= e.start && pSide <= e.end);
+      let cRate = CONFIG.cometRate * (0.8 + p * 0.5);
+      if (far("meteor")) cRate = CONFIG.meteorRate;
+      if (far("cold")) cRate += CONFIG.coldIce;   // крижані брили в тумані
       S.spawnAcc += cRate * dt;
-      while (S.spawnAcc >= 1) {
-        S.spawnAcc -= 1;
-        if (has("storm") && Math.random() < 0.5) spawnComet(false, -1);
-        else spawnComet(Math.random() < (has("meteor") ? 0.08 : 0.18));
-      }
-      // Комети летять із глибини назустріч; зіткнення — коли комета перетинає площину корабля (z = 0)
+      while (S.spawnAcc >= 1) { S.spawnAcc -= 1; spawnComet(Math.random() < (far("meteor") ? 0.08 : 0.18)); }
+      if (stormSide) { S.sideAcc = (S.sideAcc || 0) + CONFIG.stormDebris * dt; while (S.sideAcc >= 1) { S.sideAcc -= 1; spawnComet(false, Math.random() < 0.5 ? -1 : 1); } }
+      if (far("glass")) { S.shardAcc = (S.shardAcc || 0) + CONFIG.shardRate * dt; while (S.shardAcc >= 1) { S.shardAcc -= 1; spawnShard(); } }
+      if (far("acid")) { S.cloudAcc = (S.cloudAcc || 0) + CONFIG.acidCloudRate * dt; while (S.cloudAcc >= 1) { S.cloudAcc -= 1; spawnCloud(); } }
+
+      // Комети й осколки летять із глибини; зіткнення — коли перетинають площину корабля (z = 0)
       const close = S.speed * VIEW.depthScale;
       for (const c of S.comets) {
+        if (wellX !== null) c.vx += Math.sign(wellX - c.x) * CONFIG.gravityBend * dt;   // тяжіння викривлює політ
         c.x += c.vx * dt;
         const z0 = c.z;
         c.z -= (close + c.vz) * dt;
@@ -632,16 +744,38 @@
           if (dx < c.r * 1.3 + SHIP_HALF && S.invuln <= 0) {
             c.dead = true;
             const sp = proj(c.x, 0);
-            burst(sp.x, sp.y - 10, `hsl(${c.hue},80%,75%)`, 28, 340);
-            const big = c.r > 19;
-            damage(big ? 2 : 1, big ? "Удар великої комети!" : "Зіткнення з кометою.");
-            S.speed *= 0.6;
-            S.ship.vx += (S.ship.x - c.x) * 14;
-            if (big && Math.random() < 0.5 && !S.tankLeak) { S.tankLeak = true; addLog("Уламок пробив бак!", "bad"); }
+            if (c.type === "shard") {
+              burst(sp.x, sp.y - 10, "#ffe2a8", 12, 220);
+              S.temperature += CONFIG.shardHeat;
+              SFX.shard();
+              if (Math.random() < CONFIG.shardCrackChance) damage(1, "Осколок пробив обшивку.");
+              else { S.shake = Math.max(S.shake, 0.25); floater(`+${fmt(CONFIG.shardHeat, 0)} °C`, "#ff9a5a"); }
+            } else {
+              burst(sp.x, sp.y - 10, `hsl(${c.hue},80%,75%)`, 34, 380);
+              const big = c.r > 19;
+              damage(big ? 2 : 1, big ? "Удар великої комети!" : "Зіткнення з кометою.", big);
+              S.speed *= 0.6;
+              S.ship.vx += (S.ship.x - c.x) * 14;
+              if (big && Math.random() < 0.5 && !S.tankLeak) { S.tankLeak = true; addLog("Уламок пробив бак!", "bad"); floater("БАК ПРОБИТО", "#f5b53d"); }
+            }
           } else if (dx < 160) S.dodged++;
         }
       }
       S.comets = S.comets.filter((c) => !c.dead && c.z > -VIEW.camDist + 90 && Math.abs(c.x) < VIEW.lane * 3);
+
+      // Кислотні хмари: поки корабель усередині — обшивку роз'їдає
+      let inAcid = false;
+      for (const c of S.clouds) {
+        c.z -= close * dt;
+        if (c.z <= 0 && c.z + c.depth >= 0 && Math.abs(c.x - S.ship.x) < c.w + SHIP_HALF * 0.5) inAcid = true;
+      }
+      S.clouds = S.clouds.filter((c) => c.z + c.depth > -VIEW.camDist + 90);
+      if (inAcid) {
+        if (!S.inAcid) { S.acidAcc = CONFIG.acidTick * 0.45; SFX.acid(); }
+        S.acidAcc += dt;
+        if (S.acidAcc >= CONFIG.acidTick) { S.acidAcc = 0; SFX.acid(); damage(1, "Кислотна хмара роз'їла обшивку."); }
+      }
+      S.inAcid = inAcid;
 
       // Каністри з сонячним пилом (+паливо)
       S.pickupAcc += CONFIG.pickupRate * dt;
@@ -653,18 +787,23 @@
           k.dead = true; S.fuel = Math.min(S.fuelMax, S.fuel + 10);
           const sp = proj(k.x, 0);
           burst(sp.x, sp.y - 10, "#f5b53d", 16, 160);
+          SFX.pick();
+          floater("ПАЛИВО +10", "#f5b53d");
           addLog("Підібрано сонячний пил: паливо +10.", "good");
         }
       }
       S.pickups = S.pickups.filter((k) => !k.dead && k.z > -VIEW.camDist + 90);
 
-      // Частинки
+      // Частинки й написи
       for (const q of S.particles) { q.x += q.vx * dt; q.y += (q.vy + S.speed * 0.3) * dt; q.life -= dt; }
       S.particles = S.particles.filter((q) => q.life > 0);
+      for (const f of S.floaters) f.t -= dt;
+      S.floaters = S.floaters.filter((f) => f.t > 0);
 
       S.invuln = Math.max(0, S.invuln - dt);
       S.shake = Math.max(0, S.shake - dt);
       S.flash = Math.max(0, S.flash - dt);
+      if (S.pulse) { S.pulse.t -= dt; if (S.pulse.t <= 0) S.pulse = null; }
       if (alertTimer > 0) { alertTimer -= dt; if (alertTimer <= 0) document.getElementById("alert").classList.remove("show"); }
 
       // Кінець
@@ -678,17 +817,39 @@
       if (S.dist >= CONFIG.legLength) return finish(true);
     }
 
-    function damage(n, text) {
+    function damage(n, text, big = false) {
       S.cracks += n; S.hits += 1;
-      S.invuln = CONFIG.invulnTime; S.shake = 0.45; S.flash = 0.35;
+      S.invuln = CONFIG.invulnTime;
+      S.shake = big ? 0.85 : 0.6; S.flash = big ? 0.55 : 0.4; S.hitstop = big ? 0.12 : 0.07;
+      for (let i = 0; i < n; i++) S.glass.push(newGlassCrack());
+      SFX.hit(big);
+      floater(n > 1 ? `ТРІЩИНИ +${n}` : "ТРІЩИНА", "#ff5a5f");
       addLog(`${text} Тріщин: ${S.cracks}.`, "bad");
-      if (S.cracks >= 2) showAlert("Витік нігілію!", `Тріщин: ${S.cracks}. Тримайте R для ремонту`, true, 2.2);
+      showAlert("Витік нігілію!", `Тріщин: ${S.cracks}. Тримайте R для ремонту`, true, 2.2);
+    }
+
+    // Тріщина на склі кабіни: точка удару ближче до країв, промені й кільця
+    function newGlassCrack() {
+      const ang = rand(0, Math.PI * 2), rr = rand(0.3, 0.46);
+      const n = Math.floor(rand(7, 11));
+      const rays = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rand(-0.25, 0.25);
+        const len = rand(70, 190);
+        const pts = [[0, 0]];
+        for (let s = 1; s <= 5; s++) { const d = len * s / 5; pts.push([Math.cos(a) * d + rand(-7, 7), Math.sin(a) * d + rand(-7, 7)]); }
+        rays.push({ a, pts });
+      }
+      return { cx: 0.5 + Math.cos(ang) * rr, cy: 0.5 + Math.sin(ang) * rr * 0.85, rays, rings: [rand(16, 26), rand(40, 60)] };
     }
 
     /* ---------- Малювання ---------- */
     // Зорі в 3D: летять назустріч від точки сходу
     function newStar(z) { return { x: rand(-1, 1) * 5000, y: rand(-1, 1) * 3200, z }; }
     const STARS = Array.from({ length: 320 }, () => newStar(rand(200, 9000)));
+    // Космічний пил поруч із кораблем — головне відчуття швидкості (замість ліній-меж)
+    function newDust(z) { return { x: rand(-1, 1) * 1700, y: rand(-260, 700), z }; }
+    const DUST = Array.from({ length: 110 }, () => newDust(rand(0, VIEW.zFar)));
 
     function drawStars(dt) {
       const v = S ? (running && !paused ? S.speed * VIEW.depthScale * 0.8 : 0) : 260;
@@ -710,6 +871,21 @@
       }
     }
 
+    function drawDust(dt) {
+      const v = running && !paused ? S.speed * VIEW.depthScale : 0;
+      const tail = Math.min(380, v * 0.07);
+      for (const d of DUST) {
+        d.z -= v * dt;
+        if (d.z < -VIEW.camDist + 60) Object.assign(d, newDust(VIEW.zFar));
+        const p1 = proj(d.x, d.z, d.y), p2 = proj(d.x, d.z + tail, d.y);
+        if (!p1 || !p2) continue;
+        const a = clamp((S.vis - d.z) / 900, 0, 1) * 0.55;
+        ctx.strokeStyle = `rgba(170,215,240,${a})`;
+        ctx.lineWidth = clamp(p1.k * 1.4, 0.5, 2.2);
+        ctx.beginPath(); ctx.moveTo(p2.x, p2.y); ctx.lineTo(p1.x + 0.5, p1.y + 0.5); ctx.stroke();
+      }
+    }
+
     function drawShip() {
       const sp = proj(S.ship.x, 0);
       const x = sp.x, y = sp.y, s = sp.k * 1.25;
@@ -728,7 +904,6 @@
       ctx.moveTo(-11, -5); ctx.lineTo(-50, 7); ctx.lineTo(-52, 13); ctx.lineTo(-12, 10); ctx.closePath();
       ctx.moveTo(11, -5); ctx.lineTo(50, 7); ctx.lineTo(52, 13); ctx.lineTo(12, 10); ctx.closePath();
       ctx.fill();
-      // Вогні на кінцях крил
       ctx.shadowBlur = 0;
       ctx.fillStyle = "#ff5a5f"; ctx.fillRect(-53, 8, 3, 3);
       ctx.fillStyle = "#4ade80"; ctx.fillRect(50, 8, 3, 3);
@@ -742,10 +917,8 @@
       ctx.moveTo(0, -34); ctx.lineTo(9, -12); ctx.lineTo(15, 3); ctx.lineTo(13, 14); ctx.lineTo(-13, 14); ctx.lineTo(-15, 3); ctx.lineTo(-9, -12);
       ctx.closePath(); ctx.fill();
       ctx.shadowBlur = 0;
-      // Кабіна
       ctx.fillStyle = "#38bdf8";
       ctx.beginPath(); ctx.ellipse(0, -17, 4, 7, 0, 0, Math.PI * 2); ctx.fill();
-      // Кіль
       ctx.fillStyle = "#6f8ba0";
       ctx.beginPath(); ctx.moveTo(-2.5, 4); ctx.lineTo(0, -26); ctx.lineTo(2.5, 4); ctx.closePath(); ctx.fill();
 
@@ -762,7 +935,7 @@
         ctx.globalCompositeOperation = "source-over";
       }
 
-      // Тріщини
+      // Тріщини на корпусі
       ctx.strokeStyle = "rgba(255,90,95,0.95)"; ctx.lineWidth = 1.4;
       for (let i = 0; i < S.cracks; i++) {
         const ox = ((i * 37) % 40) - 20, oy = ((i * 23) % 16) - 6;
@@ -783,8 +956,27 @@
       const p = proj(c.x, c.z);
       if (!p) return;
       const R = c.r * 1.3 * p.k;
-      const fade = clamp((VIEW.zFar - c.z) / 500, 0, 1);
+      const fade = clamp((S.vis - c.z) / 450, 0, 1);
+      if (fade <= 0) return;
       ctx.globalAlpha = fade;
+
+      if (c.type === "shard") {
+        // Розпечений осколок: блискучий ромб із коротким слідом
+        const t = proj(c.x - c.vx * 0.2, c.z + 260);
+        if (t) {
+          const tg = ctx.createLinearGradient(p.x, p.y, t.x, t.y);
+          tg.addColorStop(0, "rgba(255,200,120,0.7)"); tg.addColorStop(1, "rgba(255,140,60,0)");
+          ctx.strokeStyle = tg; ctx.lineWidth = Math.max(1, R * 0.7);
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+        }
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(c.rot);
+        ctx.shadowColor = "#ffb45a"; ctx.shadowBlur = 12;
+        ctx.fillStyle = Math.sin(c.rot * 3) > 0.6 ? "#ffffff" : "#ffd79a";
+        ctx.beginPath(); ctx.moveTo(0, -R * 2.4); ctx.lineTo(R * 0.9, 0); ctx.lineTo(0, R * 2.4); ctx.lineTo(-R * 0.9, 0); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.globalAlpha = 1;
+        return;
+      }
 
       // Хвіст тягнеться назад, у глибину (звідки комета летить)
       const t = proj(c.x - c.vx * 0.5, c.z + c.r * 16);
@@ -828,11 +1020,32 @@
       ctx.globalAlpha = 1;
     }
 
+    // Кислотна хмара: кілька зелених клубів уздовж глибини
+    function drawCloud(c) {
+      for (let j = 3; j >= 0; j--) {
+        const z = c.z + c.depth * j / 3;
+        const p = proj(c.x + Math.sin(c.seed + j * 1.7) * 30, z, 10 + Math.sin(c.seed + j) * 25);
+        if (!p) continue;
+        const fade = clamp((S.vis - z) / 500, 0, 1);
+        const rx = c.w * 1.15 * p.k * (1 + 0.06 * Math.sin(S.t * 2 + c.seed + j)), ry = rx * 0.55;
+        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, rx);
+        g.addColorStop(0, `rgba(170,255,120,${0.6 * fade})`); g.addColorStop(0.55, `rgba(110,225,80,${0.38 * fade})`); g.addColorStop(1, "rgba(90,200,60,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+        // бульбашки
+        ctx.fillStyle = `rgba(210,255,170,${0.5 * fade})`;
+        for (let b = 0; b < 3; b++) {
+          const bx = p.x + Math.sin(c.seed * 3 + b * 2.1 + S.t) * rx * 0.6, by = p.y + Math.cos(c.seed + b * 1.3 + S.t * 1.4) * ry * 0.5;
+          ctx.beginPath(); ctx.arc(bx, by, Math.max(1, 3 * p.k), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
     function drawPickup(k) {
       const p = proj(k.x, k.z);
       if (!p) return;
       ctx.save();
-      ctx.globalAlpha = clamp((VIEW.zFar - k.z) / 500, 0, 1);
+      ctx.globalAlpha = clamp((S.vis - k.z) / 500, 0, 1);
       ctx.translate(p.x, p.y); ctx.scale(p.k * 1.5, p.k * 1.5); ctx.rotate(Math.sin(k.t * 2) * 0.4);
       ctx.shadowColor = "#f5b53d"; ctx.shadowBlur = 14;
       ctx.fillStyle = "#f5b53d"; ctx.fillRect(-7, -10, 14, 20);
@@ -840,34 +1053,7 @@
       ctx.restore();
     }
 
-    // Межі коридору й риски, що біжать назустріч — відчуття швидкості й глибини
-    function drawCorridor() {
-      const X = VIEW.lane + SHIP_HALF;
-      const near = -VIEW.camDist * 0.6;
-      ctx.lineWidth = 1;
-      for (const side of [-1, 1]) {
-        const a = proj(side * X, VIEW.zFar), b = proj(side * X, near);
-        const g = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-        g.addColorStop(0, "rgba(56,189,248,0)"); g.addColorStop(1, "rgba(56,189,248,0.22)");
-        ctx.strokeStyle = g;
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-      }
-      const step = 420;
-      const off = (S.dist * VIEW.depthScale) % step;
-      for (let z = -off - step; z < VIEW.zFar; z += step) {
-        if (z < near) continue;
-        const a = clamp(1 - z / VIEW.zFar, 0, 1) * 0.45;
-        ctx.strokeStyle = `rgba(125,211,252,${a})`;
-        ctx.lineWidth = 2;
-        for (const side of [-1, 1]) {
-          const p1 = proj(side * X, z), p2 = proj(side * X, z + step * 0.4);
-          if (!p1 || !p2) continue;
-          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-        }
-      }
-    }
-
-    // Зони подій — кольорові ділянки простору, що наближаються з глибини
+    // Зони подій — м'яке кольорове сяйво, що наближається з глибини (без ліній-меж)
     function drawZones() {
       for (const e of S.events) {
         if (!e.tint) continue;
@@ -875,58 +1061,288 @@
         const ze = (e.end * CONFIG.legLength - S.dist) * VIEW.depthScale;
         if (ze < -VIEW.camDist * 0.7 || zs > VIEW.zFar) continue;
         const near = Math.max(zs, -VIEW.camDist * 0.7), far = Math.min(ze, VIEW.zFar);
-        const X = VIEW.lane * 1.9;
+        const X = VIEW.lane * 2.2;
         const a = proj(-X, near), b = proj(X, near), c = proj(X, far), d = proj(-X, far);
-        ctx.fillStyle = e.tint;
+        const g = ctx.createLinearGradient(0, d.y, 0, a.y);
+        const strong = e.tint.replace(/0\.\d+\)/, "0.22)");
+        g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.25, strong); g.addColorStop(1, e.tint);
+        ctx.fillStyle = g;
         ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
-        const edge = e.tint.replace(/0\.\d+\)/, "0.7)");
-        ctx.strokeStyle = edge; ctx.lineWidth = 1.5; ctx.setLineDash([12, 9]);
-        if (zs > near - 1) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
-        if (ze < VIEW.zFar) { ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(c.x, c.y); ctx.stroke(); }
-        ctx.setLineDash([]);
         // Назва над передньою межею
         if (zs > 0) {
           const lp = proj(0, zs);
-          const size = Math.round(clamp(10 + lp.k * 10, 11, 22));
-          ctx.fillStyle = "rgba(232,244,252,0.9)"; ctx.font = `700 ${size}px Rajdhani, sans-serif`; ctx.textAlign = "center";
-          ctx.fillText(e.name.toUpperCase(), lp.x, lp.y - 8);
+          const size = Math.round(clamp(12 + lp.k * 12, 13, 26));
+          ctx.fillStyle = "rgba(232,244,252,0.92)"; ctx.font = `700 ${size}px Rajdhani, sans-serif`; ctx.textAlign = "center";
+          ctx.shadowColor = e.tint.replace(/0\.\d+\)/, "1)"); ctx.shadowBlur = 12;
+          ctx.fillText(e.name.toUpperCase(), lp.x, lp.y - 10);
+          ctx.shadowBlur = 0;
         }
         const inside = zs <= 0 && ze >= 0;
         if (inside) { ctx.fillStyle = e.tint; ctx.fillRect(-W, -H, W * 3, H * 3); }
 
         if (e.id === "gravity") {
           const wx = (e.wellX - 0.5) * 2 * VIEW.lane * 0.8;
-          const p1 = proj(wx, near), p2 = proj(wx, far);
-          ctx.strokeStyle = "rgba(170,120,255,0.4)"; ctx.setLineDash([4, 6]); ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); ctx.setLineDash([]);
-          const g = proj(wx, clamp((zs + ze) / 2, 220, VIEW.zFar));
-          const k = g.k;
-          for (let i = 0; i < 4; i++) {
-            ctx.strokeStyle = `rgba(170,120,255,${0.55 - i * 0.1})`; ctx.lineWidth = 2;
+          const gp = proj(wx, clamp((zs + ze) / 2, 220, VIEW.zFar));
+          const k = gp.k;
+          for (let i = 0; i < 5; i++) {
+            ctx.strokeStyle = `rgba(170,120,255,${0.6 - i * 0.1})`; ctx.lineWidth = 2.5;
             ctx.beginPath();
-            ctx.ellipse(g.x, g.y, (24 + i * 30 + Math.sin(S.t * 3 + i) * 5) * k, (10 + i * 12) * k, 0, S.t * (2 - i * 0.3), S.t * (2 - i * 0.3) + 4.4);
+            ctx.ellipse(gp.x, gp.y, (24 + i * 34 + Math.sin(S.t * 3 + i) * 5) * k, (10 + i * 14) * k, 0, S.t * (2.4 - i * 0.3), S.t * (2.4 - i * 0.3) + 4.4);
             ctx.stroke();
           }
-          ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(g.x, g.y, 16 * k, 7 * k, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(gp.x, gp.y, 18 * k, 8 * k, 0, 0, Math.PI * 2); ctx.fill();
         }
-        // Дощ / ураган навколо, поки ми всередині
+        // Дрібні краплі/пил навколо, поки ми всередині
         if (inside && (e.id === "acid" || e.id === "glass" || e.id === "storm")) {
-          const col = e.id === "acid" ? "rgba(150,255,120,0.55)" : e.id === "glass" ? "rgba(255,240,210,0.7)" : "rgba(220,220,190,0.5)";
-          ctx.strokeStyle = col; ctx.lineWidth = e.id === "glass" ? 1.6 : 1.1;
+          const col = e.id === "acid" ? "rgba(150,255,120,0.45)" : e.id === "glass" ? "rgba(255,230,190,0.5)" : "rgba(220,210,170,0.45)";
+          const wind = e.id === "storm" ? (S.gust.phase === "blow" ? S.gust.dir * 60 : 14) : 0;
+          ctx.strokeStyle = col; ctx.lineWidth = 1.1;
           for (let i = 0; i < 70; i++) {
             const rx = ((i * 97.3 + S.t * (e.id === "storm" ? 420 : 40)) % (W + 100)) - 50;
             const ry = ((i * 53.7) + S.t * 700) % (H + 40) - 20;
-            // Краплі летять від центру — назустріч камері
             const dx = (rx - W / 2) * 0.05, dy = (ry - HOR) * 0.05;
-            ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + dx + (e.id === "storm" ? 22 : 0), ry + dy + 16); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + dx + wind, ry + dy + 16); ctx.stroke();
           }
         }
       }
     }
 
+    // Туман: ховає далекий простір у бурі й туманності
+    function drawFog() {
+      const k = 1 - (S.vis - CONFIG.fogStorm) / (VIEW.zFar - CONFIG.fogStorm);
+      if (k <= 0.02) return;
+      const storm = activeEvents().some((e) => e.id === "storm");
+      const col = storm ? "180,165,120" : "170,215,255";
+      const g = ctx.createLinearGradient(0, HOR - H * 0.3, 0, H);
+      g.addColorStop(0, `rgba(${col},${0.55 * k})`); g.addColorStop(0.35, `rgba(${col},${0.32 * k})`); g.addColorStop(1, `rgba(${col},${0.08 * k})`);
+      ctx.fillStyle = g; ctx.fillRect(-W, -H, W * 3, H * 3);
+    }
+
+    // Стрілки пориву вітру в урагані
+    function drawGust() {
+      const g = S.gust;
+      if (g.phase === "calm" || !activeEvents().some((e) => e.id === "storm")) return;
+      const warn = g.phase === "warn";
+      const a = warn ? 0.45 + 0.55 * Math.abs(Math.sin(S.t * 9)) : 0.9;
+      const col = `rgba(245,181,61,${a})`;
+      const s = H * 0.035, y = H * 0.55;
+      const base = g.dir > 0 ? W * 0.2 : W * 0.8;
+      // Великі шеврони з того боку, звідки дме, рухаються в бік пориву
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(4, s * 0.28); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.shadowColor = "#f5b53d"; ctx.shadowBlur = 14;
+      for (let i = 0; i < 4; i++) {
+        const x = base + g.dir * (i * s * 1.3 + ((S.t * 160) % (s * 1.3)));
+        ctx.beginPath(); ctx.moveTo(x - g.dir * s * 0.5, y - s); ctx.lineTo(x + g.dir * s * 0.5, y); ctx.lineTo(x - g.dir * s * 0.5, y + s); ctx.stroke();
+      }
+      ctx.shadowBlur = 0; ctx.lineCap = "butt"; ctx.lineJoin = "miter";
+      ctx.fillStyle = col; ctx.textAlign = "center";
+      ctx.font = `700 ${Math.round(H * 0.03)}px Rajdhani, sans-serif`;
+      ctx.fillText(warn ? "ПОРИВ ВІТРУ!" : "ЗНОСИТЬ!", base + g.dir * s * 2.2, y + s * 2.4);
+    }
+
+    /* ----- Покажчики навколо корабля: дуги ----- */
+    function drawShipGauges() {
+      const sp = proj(S.ship.x, 0);
+      const s0 = H / 700;
+      const cx = sp.x, cy = sp.y - 2 * s0, R = 96 * s0;
+      const rad = (d) => d * Math.PI / 180;
+      const blink = 0.55 + 0.45 * Math.sin(S.t * 12);
+      const colOf = (lvl) => lvl === 2 ? `rgba(255,90,95,${blink})` : lvl === 1 ? "rgba(245,181,61,0.95)" : "rgba(125,211,252,0.9)";
+      const track = (a0, a1, ccw) => {
+        ctx.strokeStyle = "rgba(255,255,255,0.10)"; ctx.lineWidth = 6 * s0;
+        ctx.beginPath(); ctx.arc(cx, cy, R, rad(a0), rad(a1), ccw); ctx.stroke();
+      };
+      ctx.lineCap = "round";
+      ctx.textAlign = "center";
+      ctx.font = `700 ${Math.round(14 * s0)}px Rajdhani, sans-serif`;
+
+      // Ліва дуга — температура (низ дуги холодно, верх гаряче; зелене — норма)
+      const [tMin, tMax] = CONFIG.tempLimits;
+      const lo = 8, hi = 32, A0 = 148, A1 = 212;
+      const tAng = (v) => A0 + (clamp(v, lo, hi) - lo) / (hi - lo) * (A1 - A0);
+      track(A0, A1, false);
+      ctx.strokeStyle = "rgba(74,222,128,0.45)"; ctx.lineWidth = 6 * s0;
+      ctx.beginPath(); ctx.arc(cx, cy, R, rad(tAng(tMin)), rad(tAng(tMax)), false); ctx.stroke();
+      const tOut = S.temperature < tMin || S.temperature > tMax;
+      const tNear = S.temperature < tMin + 1 || S.temperature > tMax - 1;
+      const tLvl = tOut ? 2 : tNear ? 1 : 0;
+      const ta = rad(tAng(S.temperature));
+      ctx.strokeStyle = tLvl ? colOf(tLvl) : "#ffffff"; ctx.lineWidth = 4 * s0;
+      ctx.shadowColor = ctx.strokeStyle; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(ta) * (R - 9 * s0), cy + Math.sin(ta) * (R - 9 * s0)); ctx.lineTo(cx + Math.cos(ta) * (R + 9 * s0), cy + Math.sin(ta) * (R + 9 * s0)); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = colOf(tLvl);
+      ctx.fillText(`${fmt(S.temperature)}°`, cx + Math.cos(rad(A1)) * (R + 6 * s0) - 4 * s0, cy + Math.sin(rad(A1)) * (R + 6 * s0) - 6 * s0);
+      ctx.font = `600 ${Math.round(11 * s0)}px Rajdhani, sans-serif`;
+      ctx.fillStyle = S.heater ? "rgba(125,211,252,0.95)" : "rgba(143,180,201,0.5)";
+      ctx.fillText(S.heater ? "H обігрів" : "H вимк.", cx + Math.cos(rad(A0)) * (R + 4 * s0) - 14 * s0, cy + Math.sin(rad(A0)) * (R + 4 * s0) + 14 * s0);
+
+      // Права дуга — паливо (заповнюється знизу вгору)
+      ctx.font = `700 ${Math.round(14 * s0)}px Rajdhani, sans-serif`;
+      const B0 = 32, B1 = -32;
+      track(B0, B1, true);
+      const fFrac = clamp(S.fuel / S.fuelMax, 0, 1);
+      const fLvl = S.fuel < 15 ? 2 : S.fuel < 35 || S.tankLeak ? 1 : 0;
+      if (fFrac > 0.005) {
+        ctx.strokeStyle = colOf(fLvl); ctx.lineWidth = 6 * s0;
+        ctx.beginPath(); ctx.arc(cx, cy, R, rad(B0), rad(B0 + (B1 - B0) * fFrac), true); ctx.stroke();
+      }
+      ctx.fillStyle = colOf(fLvl);
+      ctx.fillText(`⛽ ${Math.round(S.fuel)}`, cx + Math.cos(rad(B1)) * (R + 6 * s0) + 8 * s0, cy + Math.sin(rad(B1)) * (R + 6 * s0) - 6 * s0);
+
+      // Нижня дуга — нігілій
+      const C0 = 122, C1 = 58;
+      track(C0, C1, true);
+      const nFrac = clamp(S.nihilium / 100, 0, 1);
+      const nLvl = S.nihilium < 15 ? 2 : S.nihilium < 35 || S.cracks > 0 ? 1 : 0;
+      if (nFrac > 0.005) {
+        ctx.strokeStyle = colOf(nLvl); ctx.lineWidth = 6 * s0;
+        ctx.beginPath(); ctx.arc(cx, cy, R, rad(C0), rad(C0 + (C1 - C0) * nFrac), true); ctx.stroke();
+      }
+      ctx.fillStyle = colOf(nLvl);
+      ctx.fillText(`НІГІЛІЙ ${Math.round(S.nihilium)}%`, cx, cy + R + 20 * s0);
+
+      // Головне попередження під кораблем
+      let warn = "";
+      if (tOut) warn = `${S.temperature < tMin ? "ЗАМЕРЗАЄМО" : "ПЕРЕГРІВ"} · ${fmt(Math.max(0, CONFIG.tempGrace - S.tempOut))} с`;
+      else if (S.tankLeak) warn = "БАК ТЕЧЕ · ТРИМАЙ R";
+      else if (S.cracks > 0) warn = `ТРІЩИН: ${S.cracks} · ТРИМАЙ R`;
+      if (warn) {
+        ctx.font = `700 ${Math.round(15 * s0)}px Rajdhani, sans-serif`;
+        ctx.fillStyle = `rgba(255,90,95,${blink})`;
+        ctx.fillText(warn, cx, cy + R + 40 * s0);
+      }
+
+      // Ремонт — зелене кільце навколо корабля
+      if (S.repairing > 0) {
+        ctx.strokeStyle = "#4ade80"; ctx.lineWidth = 4 * s0;
+        ctx.beginPath(); ctx.arc(cx, cy, R - 16 * s0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (S.repairing / CONFIG.repairTime)); ctx.stroke();
+      }
+      ctx.lineCap = "butt";
+    }
+
+    /* ----- Стан корабля самою картинкою ----- */
+    let frost = null;
+    // Іній малюємо один раз (на розмір екрана) і потім лише змінюємо прозорість
+    function makeFrost() {
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const g = c.getContext("2d");
+      g.strokeStyle = "rgba(225,242,255,0.75)"; g.lineCap = "round";
+      function branch(x, y, a, len, depth) {
+        if (depth <= 0 || len < 4) return;
+        const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+        g.lineWidth = depth * 0.45;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke();
+        branch(x2, y2, a + rand(-0.25, 0.25), len * 0.75, depth - 1);
+        if (Math.random() < 0.8) branch(x2, y2, a + rand(0.5, 1.1), len * 0.5, depth - 1);
+        if (Math.random() < 0.8) branch(x2, y2, a - rand(0.5, 1.1), len * 0.5, depth - 1);
+      }
+      for (let i = 0; i < 140; i++) {
+        const side = i % 4;
+        const x = side === 0 ? 0 : side === 1 ? W : rand(0, W);
+        const y = side === 2 ? 0 : side === 3 ? H : rand(0, H);
+        const a = Math.atan2(H / 2 - y, W / 2 - x) + rand(-0.6, 0.6);
+        branch(x, y, a, rand(18, 42), 5);
+      }
+      g.globalCompositeOperation = "destination-in";
+      const m = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.62);
+      m.addColorStop(0, "rgba(0,0,0,0)"); m.addColorStop(1, "rgba(0,0,0,1)");
+      g.fillStyle = m; g.fillRect(0, 0, W, H);
+      g.globalCompositeOperation = "source-over";
+      const e = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.7);
+      e.addColorStop(0, "rgba(200,230,255,0)"); e.addColorStop(1, "rgba(200,230,255,0.45)");
+      g.fillStyle = e; g.fillRect(0, 0, W, H);
+      c.w = W; c.h = H;
+      return c;
+    }
+
+    function drawGlassCracks() {
+      const s0 = H / 700;
+      for (const c of S.glass) {
+        const cx = c.cx * W, cy = c.cy * H;
+        for (const pass of [0, 1]) {
+          ctx.strokeStyle = pass ? "rgba(235,248,255,0.75)" : "rgba(0,0,0,0.35)";
+          ctx.lineWidth = pass ? 1.2 : 3;
+          for (const r of c.rays) {
+            ctx.beginPath();
+            r.pts.forEach(([x, y], i) => i ? ctx.lineTo(cx + x * s0, cy + y * s0) : ctx.moveTo(cx + x * s0, cy + y * s0));
+            ctx.stroke();
+          }
+          for (const rr of c.rings) {
+            ctx.beginPath();
+            c.rays.forEach((r, i) => {
+              const x = cx + Math.cos(r.a) * rr * s0, y = cy + Math.sin(r.a) * rr * s0;
+              i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+            });
+            ctx.closePath(); ctx.stroke();
+          }
+        }
+        // Точка удару
+        ctx.fillStyle = "rgba(235,248,255,0.5)";
+        ctx.beginPath(); ctx.arc(cx, cy, 5 * s0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    function drawScreenState() {
+      const [tMin, tMax] = CONFIG.tempLimits;
+      // Холодно — краї вкриває іній
+      const cold = clamp((18.5 - S.temperature) / 3.5, 0, 1);
+      if (cold > 0) {
+        if (!frost || frost.w !== W || frost.h !== H) frost = makeFrost();
+        ctx.globalAlpha = cold;
+        ctx.drawImage(frost, 0, 0, W, H);
+        ctx.globalAlpha = 1;
+        vignette(`rgba(120,200,255,${cold * 0.35})`);
+      }
+      // Жарко — червоне марево, що тремтить
+      const hot = clamp((S.temperature - 21.5) / 3, 0, 1);
+      if (hot > 0) {
+        const pulse = 0.85 + 0.15 * Math.sin(S.t * 6);
+        vignette(`rgba(255,80,40,${hot * 0.5 * pulse})`);
+        ctx.strokeStyle = `rgba(255,140,70,${0.10 * hot})`; ctx.lineWidth = 10;
+        for (let i = 0; i < 7; i++) {
+          const y0 = H - ((S.t * 70 + i * H / 7) % H);
+          ctx.beginPath();
+          for (let x = 0; x <= W; x += 24) {
+            const y = y0 + Math.sin(x * 0.018 + S.t * 4 + i) * 9;
+            x ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+          }
+          ctx.stroke();
+        }
+      }
+      // Тріщини на склі
+      drawGlassCracks();
+      // Мало нігілію — екран тьмяніє, "важке дихання"
+      const low = clamp((35 - S.nihilium) / 30, 0, 1);
+      if (low > 0) {
+        const breath = 0.5 + 0.5 * Math.sin(S.t * 2.4);
+        ctx.fillStyle = `rgba(0,0,0,${low * (0.3 + 0.15 * breath)})`;
+        ctx.fillRect(0, 0, W, H);
+        vignette(`rgba(0,0,0,${low * 0.85})`);
+        if (S.nihilium < 15) vignette(`rgba(255,40,50,${0.25 * breath})`);
+      }
+      if (S.pulse) { ctx.fillStyle = S.pulse.color.replace(/0\.\d+\)/, `${(S.pulse.t / 0.7 * 0.45).toFixed(3)})`); ctx.fillRect(0, 0, W, H); }
+      if (S.flash > 0) { ctx.fillStyle = `rgba(255,90,95,${S.flash * 0.7})`; ctx.fillRect(0, 0, W, H); }
+    }
+
+    function drawFloaters() {
+      const sp = proj(S.ship.x, 0);
+      const s0 = H / 700;
+      ctx.textAlign = "center";
+      for (const f of S.floaters) {
+        const age = 1.3 - f.t;
+        ctx.globalAlpha = clamp(f.t / 0.5, 0, 1);
+        ctx.font = `700 ${Math.round((20 + Math.max(0, 0.15 - age) * 60) * s0)}px Rajdhani, sans-serif`;
+        ctx.fillStyle = f.color; ctx.shadowColor = f.color; ctx.shadowBlur = 10;
+        ctx.fillText(f.text, sp.x + f.off * s0, sp.y - (60 + f.slot * 26 + age * 55) * s0);
+      }
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    }
+
     function draw(dt = 0) {
       ctx.save();
-      if (S && S.shake > 0) ctx.translate(rand(-1, 1) * S.shake * 16, rand(-1, 1) * S.shake * 16);
+      if (S && S.shake > 0) ctx.translate(rand(-1, 1) * S.shake * 22, rand(-1, 1) * S.shake * 22);
       // Легкий нахил усієї сцени під час маневру
       if (S) { ctx.translate(W / 2, H * 0.77); ctx.rotate(-S.ship.tilt * 0.12); ctx.translate(-W / 2, -H * 0.77); }
 
@@ -948,13 +1364,15 @@
       ctx.shadowBlur = 0;
 
       drawStars(dt);
-      drawCorridor();
       drawZones();
+      drawFog();
+      drawDust(dt);
 
       // Об'єкти від дальніх до ближніх; корабель на z = 0
       const items = [];
       for (const k of S.pickups) items.push([k.z, () => drawPickup(k)]);
       for (const c of S.comets) items.push([c.z, () => drawComet(c)]);
+      for (const c of S.clouds) items.push([c.z + c.depth * 0.5, () => drawCloud(c)]);
       items.push([0, drawShip]);
       items.sort((a, b) => b[0] - a[0]);
       for (const [, fn] of items) fn();
@@ -966,11 +1384,10 @@
       ctx.globalAlpha = 1;
       ctx.restore();
 
-      // Віньєтки стану
-      const [tMin, tMax] = CONFIG.tempLimits;
-      if (S.temperature < tMin + 1.2) vignette(`rgba(120,200,255,${clamp((tMin + 1.2 - S.temperature) / 3, 0, 0.55)})`);
-      if (S.temperature > tMax - 1.2) vignette(`rgba(255,120,60,${clamp((S.temperature - tMax + 1.2) / 3, 0, 0.55)})`);
-      if (S.flash > 0) { ctx.fillStyle = `rgba(255,90,95,${S.flash * 0.6})`; ctx.fillRect(0, 0, W, H); }
+      drawScreenState();     // іній, марево, тріщини, тьмяніння — під покажчиками, щоб ті лишались читабельні
+      drawGust();
+      drawShipGauges();
+      drawFloaters();
     }
     function vignette(color) {
       const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
@@ -1054,6 +1471,7 @@
     }
 
     function start() {
+      audio();
       newGame();
       S.ship.x = 0;
       document.getElementById("start").hidden = true;
